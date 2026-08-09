@@ -214,6 +214,12 @@
             // Version modal state
             const [isVersionModalOpen, setIsVersionModalOpen] = useState(false);
 
+            // Copy / Paste & Context Menu states
+            const [copiedItem, setCopiedItem] = useState(null);
+            const [targetDayHover, setTargetDayHover] = useState(null); // { dayId, hour }
+            const [contextMenu, setContextMenu] = useState(null); // { x, y, dayId, hour }
+            const [toastNotification, setToastNotification] = useState(null); // { message, type }
+
             // Hover state for tooltip popover
             const [activeHover, setActiveHover] = useState(null); // { item, x, y }
 
@@ -482,6 +488,88 @@
                 });
                 updateTodos(updated);
             };
+
+            // Toast notification helper
+            const showToast = (message, type = 'info') => {
+                setToastNotification({ message, type });
+                setTimeout(() => setToastNotification(null), 3500);
+            };
+
+            // Copy Schedule Item
+            const handleCopyItem = (item) => {
+                setCopiedItem(item);
+                showToast(`📋 Đã chép môn [${item.name}]! Bấm Ctrl+V hoặc Chuột Phải để Dán.`, 'success');
+            };
+
+            // Paste Schedule Item into target day & hour
+            const handlePasteItem = (targetDayId, targetStartHour) => {
+                if (!copiedItem) {
+                    showToast('⚠️ Chưa có buổi học nào được chép!', 'warning');
+                    return;
+                }
+
+                let newStart = copiedItem.start;
+                let newEnd = copiedItem.end;
+
+                if (targetStartHour !== undefined && targetStartHour !== null) {
+                    const origStartMin = timeToMinutes(copiedItem.start);
+                    const origEndMin = timeToMinutes(copiedItem.end);
+                    const durationMin = Math.max(30, origEndMin - origStartMin);
+
+                    const newStartMin = targetStartHour * 60;
+                    const newEndMin = newStartMin + durationMin;
+
+                    const formatMin = (m) => {
+                        const h = String(Math.floor(m / 60)).padStart(2, '0');
+                        const min = String(m % 60).padStart(2, '0');
+                        return `${h}:${min}`;
+                    };
+
+                    newStart = formatMin(newStartMin);
+                    newEnd = formatMin(Math.min(23 * 60 + 59, newEndMin));
+                }
+
+                const dayObj = DAYS.find(d => d.id === targetDayId);
+                const newItem = {
+                    ...copiedItem,
+                    id: String(Date.now()),
+                    day: targetDayId,
+                    start: newStart,
+                    end: newEnd
+                };
+
+                updateSchedule([...schedule, newItem]);
+                showToast(`✅ Đã dán môn [${newItem.name}] vào ${dayObj ? dayObj.name : 'ngày chọn'} (${newStart} - ${newEnd})!`, 'success');
+                setContextMenu(null);
+            };
+
+            // Keyboard shortcut Ctrl+V / Cmd+V for Paste
+            useEffect(() => {
+                const handleKeyDown = (e) => {
+                    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') {
+                        const activeEl = document.activeElement;
+                        if (activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.isContentEditable)) {
+                            return;
+                        }
+                        if (copiedItem) {
+                            e.preventDefault();
+                            const dayToPaste = targetDayHover ? targetDayHover.dayId : (currentDayIndex || 1);
+                            const hourToPaste = targetDayHover ? targetDayHover.hour : null;
+                            handlePasteItem(dayToPaste, hourToPaste);
+                        }
+                    }
+                };
+
+                window.addEventListener('keydown', handleKeyDown);
+                return () => window.removeEventListener('keydown', handleKeyDown);
+            }, [copiedItem, targetDayHover, currentDayIndex, schedule]);
+
+            // Close Context Menu on click outside
+            useEffect(() => {
+                const handleClickOutside = () => setContextMenu(null);
+                window.addEventListener('click', handleClickOutside);
+                return () => window.removeEventListener('click', handleClickOutside);
+            }, []);
 
             // Export Full Backup (schedule + todos)
             const handleBackupAllData = () => {
@@ -963,7 +1051,15 @@
                                                                     const isTodaySlot = day.id === currentDayIndex && isCurrentHour;
 
                                                                     return (
-                                                                        <div key={day.id} className={`border-r border-slate-800/60 last:border-r-0 p-1 relative ${isTodaySlot ? 'bg-rose-950/30' : ''}`}>
+                                                                        <div
+                                                                            key={day.id}
+                                                                            onMouseEnter={() => setTargetDayHover({ dayId: day.id, hour })}
+                                                                            onContextMenu={(e) => {
+                                                                                e.preventDefault();
+                                                                                e.stopPropagation();
+                                                                                setContextMenu({ x: e.clientX, y: e.clientY, dayId: day.id, hour });
+                                                                            }}
+                                                                            className={`border-r border-slate-800/60 last:border-r-0 p-1 relative transition-colors ${isTodaySlot ? 'bg-rose-950/30' : ''} ${targetDayHover && targetDayHover.dayId === day.id && targetDayHover.hour === hour ? 'bg-indigo-900/20' : ''}`}>
                                                                             {slotItems.map(item => {
                                                                                 const startMin = timeToMinutes(item.start);
                                                                                 const endMin = timeToMinutes(item.end);
@@ -987,26 +1083,27 @@
                                                                                         }}
                                                                                         onMouseEnter={(e) => handleMouseEnter(e, item)}
                                                                                         onMouseLeave={handleMouseLeave}
-                                                                                        className={`absolute p-2 rounded-xl border-l-4 shadow-xl overflow-hidden transition-all hover:scale-[1.02] hover:z-30 cursor-pointer group/card ${getSolidColorClass(item)}`}>
+                                                                                        className={`absolute p-2 rounded-xl border-l-4 ${item.color || 'bg-indigo-900/50 border-indigo-500'} cursor-pointer transition-all hover:scale-[1.02] hover:z-50 group/card`}>
+                                                                                        <div className="text-[10px] font-bold text-white truncate">{item.name}</div>
+                                                                                        <div className="text-[9px] text-indigo-200 mt-0.5">{item.start} - {item.end}</div>
 
-                                                                                        <div className="flex items-center justify-between gap-1 w-full h-full">
-                                                                                            <span className="font-extrabold text-xs tracking-wide truncate w-full" title={item.name}>
-                                                                                                {item.name}
-                                                                                            </span>
-
-                                                                                            {/* Actions on hover */}
-                                                                                            <div className="opacity-0 group-hover/card:opacity-100 transition-opacity flex items-center gap-1 shrink-0 no-print">
-                                                                                                <button
-                                                                                                    onClick={(e) => { e.stopPropagation(); setEditingItem(item); setIsModalOpen(true); }}
-                                                                                                    className="p-1 hover:bg-black/40 rounded text-[10px]" title="Chỉnh sửa">
-                                                                                                    <i className="fa-solid fa-pen"></i>
-                                                                                                </button>
-                                                                                                <button
-                                                                                                    onClick={(e) => { e.stopPropagation(); handleDeleteItem(item.id); }}
-                                                                                                    className="p-1 hover:bg-red-900/60 rounded text-[10px] text-red-300" title="Xóa">
-                                                                                                    <i className="fa-solid fa-trash"></i>
-                                                                                                </button>
-                                                                                            </div>
+                                                                                        {/* Actions on hover */}
+                                                                                        <div className="opacity-0 group-hover/card:opacity-100 transition-opacity flex items-center gap-1 shrink-0 no-print absolute top-1 right-1 bg-black/30 p-1 rounded">
+                                                                                            <button
+                                                                                                onClick={(e) => { e.stopPropagation(); handleCopyItem(item); }}
+                                                                                                className="p-1 hover:bg-black/40 rounded text-[10px] text-indigo-200" title="Sao chép lịch">
+                                                                                                <i className="fa-regular fa-copy"></i>
+                                                                                            </button>
+                                                                                            <button
+                                                                                                onClick={(e) => { e.stopPropagation(); setEditingItem(item); setIsModalOpen(true); }}
+                                                                                                className="p-1 hover:bg-black/40 rounded text-[10px] text-white" title="Chỉnh sửa">
+                                                                                                <i className="fa-solid fa-pen"></i>
+                                                                                            </button>
+                                                                                            <button
+                                                                                                onClick={(e) => { e.stopPropagation(); handleDeleteItem(item.id); }}
+                                                                                                className="p-1 hover:bg-red-900/60 rounded text-[10px] text-red-300" title="Xóa">
+                                                                                                <i className="fa-solid fa-trash"></i>
+                                                                                            </button>
                                                                                         </div>
                                                                                     </div>
                                                                                 );
@@ -1087,12 +1184,15 @@
                                                                     )}
                                                                 </div>
                                                                 <div className="flex items-center gap-2 text-slate-400 text-xs no-print">
-                                                                    <button onClick={() => { setEditingItem(item); setIsModalOpen(true); }} className="hover:text-white">
-                                                                        <i className="fa-solid fa-pen"></i>
-                                                                    </button>
-                                                                    <button onClick={() => handleDeleteItem(item.id)} className="hover:text-red-400">
-                                                                        <i className="fa-solid fa-trash"></i>
-                                                                    </button>
+                                                                     <button onClick={() => handleCopyItem(item)} className="hover:text-indigo-300" title="Sao chép lịch">
+                                                                         <i className="fa-regular fa-copy"></i>
+                                                                     </button>
+                                                                     <button onClick={() => { setEditingItem(item); setIsModalOpen(true); }} className="hover:text-white" title="Chỉnh sửa">
+                                                                         <i className="fa-solid fa-pen"></i>
+                                                                     </button>
+                                                                     <button onClick={() => handleDeleteItem(item.id)} className="hover:text-red-400" title="Xóa">
+                                                                         <i className="fa-solid fa-trash"></i>
+                                                                     </button>
                                                                 </div>
                                                             </div>
 
@@ -1449,6 +1549,52 @@
                             onRestore={handleRestoreBackup}
                             onClose={() => setIsVersionModalOpen(false)}
                         />
+                    )}
+
+                    {/* CONTEXT MENU CHUỘT PHẢI */}
+                    {contextMenu && (
+                        <div
+                            style={{ left: `${Math.min(contextMenu.x, window.innerWidth - 240)}px`, top: `${Math.min(contextMenu.y, window.innerHeight - 150)}px` }}
+                            className="fixed z-50 bg-slate-800/95 border border-slate-700 rounded-xl shadow-2xl py-1.5 min-w-[230px] text-xs text-slate-200 backdrop-blur-md no-print">
+                            <div className="px-3 py-1 font-bold text-[10px] text-slate-400 uppercase tracking-wider border-b border-slate-700/60 mb-1">
+                                📍 {DAYS.find(d => d.id === contextMenu.dayId)?.name} ({contextMenu.hour}:00)
+                            </div>
+                            <button
+                                onClick={() => handlePasteItem(contextMenu.dayId, contextMenu.hour)}
+                                disabled={!copiedItem}
+                                className={`w-full text-left px-3 py-2 flex items-center justify-between transition ${copiedItem ? 'hover:bg-indigo-600 hover:text-white' : 'opacity-40 cursor-not-allowed'}`}>
+                                <span className="flex items-center gap-2 font-semibold">
+                                    <i className="fa-solid fa-paste text-indigo-400"></i> Dán lịch vừa chép
+                                </span>
+                                <span className="font-mono text-[10px] bg-slate-900 px-1.5 py-0.5 rounded text-slate-400 border border-slate-700">Ctrl+V</span>
+                            </button>
+                            {copiedItem && (
+                                <div className="px-3 py-1 text-[11px] text-indigo-300 italic truncate border-b border-slate-700/60 pb-1.5 mb-1">
+                                    Đã chép: <strong>{copiedItem.name}</strong>
+                                </div>
+                            )}
+                            <button
+                                onClick={() => {
+                                    setEditingItem({ day: contextMenu.dayId, start: `${String(contextMenu.hour).padStart(2, '0')}:00`, end: `${String(Math.min(23, contextMenu.hour + 2)).padStart(2, '0')}:00` });
+                                    setIsModalOpen(true);
+                                    setContextMenu(null);
+                                }}
+                                className="w-full text-left px-3 py-2 flex items-center gap-2 hover:bg-slate-700 text-slate-200 transition font-medium">
+                                <i className="fa-solid fa-plus text-emerald-400"></i> Thêm buổi học ở đây
+                            </button>
+                        </div>
+                    )}
+
+                    {/* TOAST NOTIFICATION BANNER */}
+                    {toastNotification && (
+                        <div className="fixed bottom-6 right-6 z-50 bg-slate-800/95 border border-indigo-500/50 shadow-2xl rounded-2xl p-4 text-xs text-white flex items-center gap-3 backdrop-blur-md animate-bounce no-print max-w-sm">
+                            <div className="p-2 bg-indigo-600/30 text-indigo-300 rounded-xl">
+                                <i className="fa-solid fa-bell text-base"></i>
+                            </div>
+                            <div className="font-bold text-slate-100 leading-snug">
+                                {toastNotification.message}
+                            </div>
+                        </div>
                     )}
 
                 </div>
