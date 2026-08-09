@@ -211,6 +211,9 @@
             const [editingTodo, setEditingTodo] = useState(null);
             const [deadlineFilter, setDeadlineFilter] = useState('ALL');
 
+            // Version modal state
+            const [isVersionModalOpen, setIsVersionModalOpen] = useState(false);
+
             // Hover state for tooltip popover
             const [activeHover, setActiveHover] = useState(null); // { item, x, y }
 
@@ -480,6 +483,54 @@
                 updateTodos(updated);
             };
 
+            // Export Full Backup (schedule + todos)
+            const handleBackupAllData = () => {
+                const backupPayload = {
+                    version: "1.1.0-beta",
+                    exportedAt: new Date().toISOString(),
+                    schedule,
+                    todos
+                };
+                const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(backupPayload, null, 2));
+                const downloadAnchor = document.createElement('a');
+                downloadAnchor.setAttribute("href", dataStr);
+                downloadAnchor.setAttribute("download", `tkb_full_backup_${new Date().toISOString().split('T')[0]}.json`);
+                document.body.appendChild(downloadAnchor);
+                downloadAnchor.click();
+                downloadAnchor.remove();
+            };
+
+            // Restore Full Backup
+            const handleRestoreBackup = (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    try {
+                        const parsed = JSON.parse(event.target.result);
+                        let restoredSchedule = [];
+                        let restoredTodos = [];
+
+                        if (Array.isArray(parsed)) {
+                            restoredSchedule = parsed;
+                        } else if (parsed && typeof parsed === 'object') {
+                            if (Array.isArray(parsed.schedule)) restoredSchedule = parsed.schedule;
+                            if (Array.isArray(parsed.todos)) restoredTodos = parsed.todos;
+                        }
+
+                        if (confirm(`Bạn có chắc muốn khôi phục dữ liệu? (${restoredSchedule.length} buổi học, ${restoredTodos.length} việc cần làm)`)) {
+                            updateSchedule(restoredSchedule);
+                            updateTodos(restoredTodos);
+                            alert('Đã khôi phục dữ liệu thành công!');
+                            setIsVersionModalOpen(false);
+                        }
+                    } catch (err) {
+                        alert('File sao lưu không hợp lệ hoặc bị lỗi!');
+                    }
+                };
+                reader.readAsText(file);
+            };
+
             // Export to JSON File
             const handleExportJSON = () => {
                 const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(schedule, null, 2));
@@ -572,11 +623,15 @@
                                     <i className="fa-solid fa-calendar-week text-xl"></i>
                                 </div>
                                 <div>
-                                    <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white flex items-center gap-2">
+                                    <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white flex items-center gap-2 flex-wrap">
                                         Thời Khóa Biểu Tuần
-                                        <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                                            JSON Enabled
-                                        </span>
+                                        <button
+                                            onClick={() => setIsVersionModalOpen(true)}
+                                            title="Bấm để xem lịch sử phiên bản & Sao lưu dữ liệu"
+                                            className="text-xs font-bold px-2.5 py-1 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40 hover:bg-rose-500/30 transition flex items-center gap-1.5 shadow">
+                                            <i className="fa-solid fa-code-branch text-rose-400"></i>
+                                            v1.1.0-beta [BETA]
+                                        </button>
                                     </h1>
                                     <p className="text-xs sm:text-sm text-slate-400 mt-0.5">
                                         Lịch học, mô tả môn học & theo dõi bài kiểm tra
@@ -1387,6 +1442,106 @@
                         />
                     )}
 
+                    {/* MODAL PHIÊN BẢN & SAO LƯU DỮ LIỆU */}
+                    {isVersionModalOpen && (
+                        <ModalVersionForm
+                            onBackup={handleBackupAllData}
+                            onRestore={handleRestoreBackup}
+                            onClose={() => setIsVersionModalOpen(false)}
+                        />
+                    )}
+
+                </div>
+            );
+        }
+
+        // Component Modal Version & Backup Info
+        function ModalVersionForm({ onBackup, onRestore, onClose }) {
+            const backupInputRef = useRef(null);
+
+            const changelog = [
+                { version: 'v1.1.0-beta', date: '2026-08-09', branch: 'develop', status: 'BETA (Thử nghiệm)', notes: ['Thêm Quản Lý Hạn Chót (Deadline) & To-Do List (lưu todos.json)', 'Thêm Widget hiển thị Deadline gần nhất', 'Tự động đảo giờ học khi giờ kết thúc < giờ bắt đầu', 'Hệ thống Quản lý phiên bản & Sao lưu dữ liệu'] },
+                { version: 'v1.0.0', date: '2026-08-09', branch: 'main', status: 'STABLE (Bản chuẩn)', notes: ['Thời khóa biểu tuần đầy đủ tính năng', 'Bộ chọn màu sắc đại diện cho từng môn học', 'Thống kê giờ học & danh sách bài kiểm tra'] }
+            ];
+
+            return (
+                <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+                    <div className="bg-slate-800 border border-slate-700 rounded-2xl max-w-lg w-full p-6 shadow-2xl relative max-h-[90vh] overflow-y-auto custom-scrollbar">
+                        <button
+                            onClick={onClose}
+                            className="absolute right-4 top-4 text-slate-400 hover:text-white p-1">
+                            <i className="fa-solid fa-xmark text-lg"></i>
+                        </button>
+
+                        <h3 className="text-xl font-bold text-white mb-2 flex items-center gap-2">
+                            <i className="fa-solid fa-code-branch text-rose-400"></i>
+                            Quản Lý Phiên Bản & Dữ Liệu
+                        </h3>
+                        <p className="text-xs text-slate-400 mb-4">
+                            Đảm bảo an toàn dữ liệu và kiểm soát nhánh phát triển thử nghiệm trước khi nhập vào bản chuẩn (main).
+                        </p>
+
+                        {/* Backup / Restore Quick Actions */}
+                        <div className="bg-slate-900/90 border border-slate-700/80 rounded-xl p-4 mb-5 space-y-3">
+                            <div className="font-bold text-xs text-indigo-300 uppercase tracking-wider flex items-center gap-1.5">
+                                <i className="fa-solid fa-shield-halved text-indigo-400"></i>
+                                Sao Lưu & Khôi Phục An Toàn
+                            </div>
+                            <div className="grid grid-cols-2 gap-3">
+                                <button
+                                    onClick={onBackup}
+                                    className="px-3 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 shadow transition">
+                                    <i className="fa-solid fa-download"></i> Tải Bản Sao Lưu Dự Phòng
+                                </button>
+
+                                <input
+                                    type="file"
+                                    ref={backupInputRef}
+                                    onChange={onRestore}
+                                    accept=".json"
+                                    className="hidden"
+                                />
+                                <button
+                                    onClick={() => backupInputRef.current && backupInputRef.current.click()}
+                                    className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-emerald-400 border border-slate-700 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition">
+                                    <i className="fa-solid fa-upload"></i> Khôi Phục Dữ Liệu
+                                </button>
+                            </div>
+                        </div>
+
+                        {/* Release History */}
+                        <div className="space-y-3">
+                            <div className="font-bold text-xs text-slate-300 uppercase tracking-wider">
+                                Lịch Sử Phiên Bản & Nhánh Git
+                            </div>
+                            {changelog.map(item => (
+                                <div key={item.version} className={`p-3.5 rounded-xl border ${item.version.includes('beta') ? 'bg-rose-950/20 border-rose-800/40' : 'bg-slate-900/60 border-slate-700/60'}`}>
+                                    <div className="flex items-center justify-between mb-1.5">
+                                        <div className="flex items-center gap-2">
+                                            <span className="font-bold text-white text-sm font-mono">{item.version}</span>
+                                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${item.version.includes('beta') ? 'bg-rose-600 text-white' : 'bg-emerald-600 text-white'}`}>
+                                                {item.status}
+                                            </span>
+                                        </div>
+                                        <span className="text-[11px] font-mono text-slate-400">{item.date} ({item.branch})</span>
+                                    </div>
+                                    <ul className="text-xs text-slate-300 space-y-1 list-disc list-inside">
+                                        {item.notes.map((note, i) => (
+                                            <li key={i}>{note}</li>
+                                        ))}
+                                    </ul>
+                                </div>
+                            ))}
+                        </div>
+
+                        <div className="pt-4 flex justify-end border-t border-slate-700 mt-5">
+                            <button
+                                onClick={onClose}
+                                className="px-4 py-2 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded-lg text-xs font-semibold">
+                                Đóng
+                            </button>
+                        </div>
+                    </div>
                 </div>
             );
         }
