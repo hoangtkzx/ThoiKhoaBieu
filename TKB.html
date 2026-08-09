@@ -205,6 +205,12 @@
             const [isModalOpen, setIsModalOpen] = useState(false);
             const [editingItem, setEditingItem] = useState(null);
 
+            // To-Do & Deadline states
+            const [todos, setTodos] = useState([]);
+            const [isTodoModalOpen, setIsTodoModalOpen] = useState(false);
+            const [editingTodo, setEditingTodo] = useState(null);
+            const [deadlineFilter, setDeadlineFilter] = useState('ALL');
+
             // Hover state for tooltip popover
             const [activeHover, setActiveHover] = useState(null); // { item, x, y }
 
@@ -262,6 +268,25 @@
                     }
                 }
                 loadScheduleData();
+
+                // Load To-Do data from todos.json
+                async function loadTodosData() {
+                    try {
+                        const response = await fetch('./todos.json', { cache: 'no-store' });
+                        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                        const jsonData = await response.json();
+                        const list = Array.isArray(jsonData) ? jsonData : [];
+                        setTodos(list);
+                        localStorage.setItem('user_todos_v1', JSON.stringify(list));
+                    } catch (err) {
+                        const saved = localStorage.getItem('user_todos_v1');
+                        if (saved) {
+                            try { setTodos(JSON.parse(saved)); return; } catch (e) { }
+                        }
+                        setTodos([]);
+                    }
+                }
+                loadTodosData();
             }, []);
 
             // Save to localStorage & send POST request to server to write schedule.json
@@ -344,6 +369,116 @@
                 });
                 return Array.from(set);
             }, [schedule]);
+
+            // Save To-Do list to localStorage & POST to server
+            const updateTodos = async (newTodos) => {
+                setTodos(newTodos);
+                localStorage.setItem('user_todos_v1', JSON.stringify(newTodos));
+                try {
+                    await fetch('/api/todos', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(newTodos)
+                    });
+                } catch (err) { }
+            };
+
+            // Tổng hợp toàn bộ Hạn Chót (Bài KT từ schedule.json + Việc cần làm từ todos.json)
+            const allDeadlines = useMemo(() => {
+                const list = [];
+                // 1. Bài kiểm tra từ schedule.json
+                schedule.forEach(item => {
+                    if (item.exams && item.exams.length > 0) {
+                        item.exams.forEach((ex, idx) => {
+                            list.push({
+                                id: `exam-${item.id}-${idx}`,
+                                title: ex.title,
+                                date: ex.date || '9999-12-31',
+                                time: '23:59',
+                                subjectTag: item.subjectTag || item.name,
+                                isExam: true,
+                                room: ex.room || 'Lớp học',
+                                type: ex.type || 'Bài kiểm tra',
+                                priority: 'high',
+                                completed: false,
+                                badgeColor: item.badgeColor || 'bg-indigo-500'
+                            });
+                        });
+                    }
+                });
+
+                // 2. Việc cần làm từ todos.json
+                todos.forEach(t => {
+                    list.push({
+                        ...t,
+                        isExam: false
+                    });
+                });
+
+                // Sắp xếp theo ngày tăng dần
+                return list.sort((a, b) => {
+                    const dateA = (a.date || '9999-12-31').replace(/\//g, '-');
+                    const dateB = (b.date || '9999-12-31').replace(/\//g, '-');
+                    return dateA.localeCompare(dateB);
+                });
+            }, [schedule, todos]);
+
+            // Tìm Deadline gần nhất chưa xong
+            const nearestDeadline = useMemo(() => {
+                const todayStr = new Date().toISOString().split('T')[0];
+                const pendingList = allDeadlines.filter(d => !d.completed);
+                if (pendingList.length === 0) return null;
+
+                const upcoming = pendingList.filter(d => d.date >= todayStr);
+                if (upcoming.length > 0) return upcoming[0];
+                return pendingList[0];
+            }, [allDeadlines]);
+
+            // Helper tính số ngày còn lại đến hạn
+            const getDaysRemaining = (dateStr) => {
+                if (!dateStr || dateStr === '9999-12-31') return { text: 'Chưa xếp ngày', status: 'normal' };
+                const today = new Date();
+                today.setHours(0, 0, 0, 0);
+                const target = new Date(dateStr);
+                target.setHours(0, 0, 0, 0);
+
+                const diffTime = target - today;
+                const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+
+                if (diffDays < 0) return { text: `Quá hạn ${Math.abs(diffDays)} ngày`, status: 'overdue' };
+                if (diffDays === 0) return { text: 'Hạn chót HÔM NAY!', status: 'today' };
+                if (diffDays === 1) return { text: 'Hạn chót Ngày Mai', status: 'urgent' };
+                if (diffDays <= 3) return { text: `Còn ${diffDays} ngày`, status: 'warning' };
+                return { text: `Còn ${diffDays} ngày`, status: 'normal' };
+            };
+
+            const handleSaveTodo = (todoItem) => {
+                const existingIndex = todos.findIndex(t => t.id === todoItem.id);
+                let updated = [];
+                if (existingIndex >= 0) {
+                    updated = [...todos];
+                    updated[existingIndex] = todoItem;
+                } else {
+                    updated = [todoItem, ...todos];
+                }
+                updateTodos(updated);
+                setIsTodoModalOpen(false);
+            };
+
+            const handleDeleteTodo = (todoId) => {
+                if (confirm('Bạn có chắc muốn xóa việc cần làm này?')) {
+                    const updated = todos.filter(t => t.id !== todoId);
+                    updateTodos(updated);
+                }
+            };
+
+            const handleToggleTodoComplete = (todoId) => {
+                const updated = todos.map(t => {
+                    if (t.id === todoId) return { ...t, completed: !t.completed };
+                    return t;
+                });
+                updateTodos(updated);
+            };
 
             // Export to JSON File
             const handleExportJSON = () => {
@@ -551,12 +686,63 @@
                         </div>
                     </div>
 
+                    {/* NEAREST DEADLINE HIGHLIGHT WIDGET */}
+                    {nearestDeadline && (
+                        <div className="mb-6 p-4 rounded-xl border bg-gradient-to-r from-slate-800 via-rose-950/40 to-slate-800 border-rose-500/40 shadow-xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 no-print relative overflow-hidden">
+                            <div className="flex items-center gap-3.5 z-10">
+                                <div className="w-11 h-11 rounded-xl bg-rose-500/20 text-rose-400 border border-rose-500/30 flex items-center justify-center font-bold text-xl shrink-0">
+                                    <i className="fa-solid fa-bell-concierge animate-bounce"></i>
+                                </div>
+                                <div>
+                                    <div className="flex items-center gap-2">
+                                        <span className="text-[11px] font-bold uppercase tracking-wider text-rose-400">
+                                            🔥 Deadline gần tới nhất
+                                        </span>
+                                        {nearestDeadline.subjectTag && (
+                                            <span className="px-2 py-0.5 text-[10px] font-bold rounded bg-slate-900 text-slate-300 border border-slate-700">
+                                                {nearestDeadline.subjectTag}
+                                            </span>
+                                        )}
+                                    </div>
+                                    <h4 className="text-base font-extrabold text-white mt-0.5">
+                                        {nearestDeadline.title}
+                                    </h4>
+                                    <div className="text-xs text-slate-400 mt-0.5 flex items-center gap-2">
+                                        <span>📅 {nearestDeadline.date}</span>
+                                        <span>•</span>
+                                        <span>{nearestDeadline.isExam ? `📍 ${nearestDeadline.room || 'Phòng học'}` : `⏰ ${nearestDeadline.time || 'Cả ngày'}`}</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="flex items-center gap-3 self-end sm:self-center z-10">
+                                {(() => {
+                                    const rem = getDaysRemaining(nearestDeadline.date);
+                                    const bgClass = rem.status === 'overdue' ? 'bg-red-600 text-white' :
+                                        rem.status === 'today' ? 'bg-rose-500 text-white animate-pulse' :
+                                            rem.status === 'urgent' ? 'bg-amber-500 text-slate-950' : 'bg-slate-900 text-indigo-300 border border-indigo-500/40';
+                                    return (
+                                        <span className={`px-3 py-1 rounded-full text-xs font-extrabold flex items-center gap-1.5 shadow ${bgClass}`}>
+                                            <i className="fa-solid fa-clock"></i>
+                                            {rem.text}
+                                        </span>
+                                    );
+                                })()}
+                                <button
+                                    onClick={() => setViewMode('deadline')}
+                                    className="px-3.5 py-1.5 bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold rounded-lg transition shadow-md">
+                                    Xem tất cả <i className="fa-solid fa-arrow-right ml-1"></i>
+                                </button>
+                            </div>
+                        </div>
+                    )}
+
                     {/* Filter & View Controls */}
                     <div className="bg-slate-800/90 border border-slate-700/80 rounded-xl p-3 sm:p-4 mb-6 shadow-md no-print">
                         <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
 
                             {/* View Switcher */}
-                            <div className="flex items-center bg-slate-900/80 p-1 rounded-lg border border-slate-700/60 self-start">
+                            <div className="flex items-center bg-slate-900/80 p-1 rounded-lg border border-slate-700/60 self-start flex-wrap gap-1">
                                 <button
                                     onClick={() => setViewMode('grid')}
                                     className={`px-3 py-1.5 rounded-md text-xs font-semibold flex items-center gap-2 transition ${viewMode === 'grid' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'}`}>
@@ -566,6 +752,11 @@
                                     onClick={() => setViewMode('agenda')}
                                     className={`px-3 py-1.5 rounded-md text-xs font-semibold flex items-center gap-2 transition ${viewMode === 'agenda' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'}`}>
                                     <i className="fa-solid fa-list-ul"></i> Danh Sách
+                                </button>
+                                <button
+                                    onClick={() => setViewMode('deadline')}
+                                    className={`px-3 py-1.5 rounded-md text-xs font-semibold flex items-center gap-2 transition ${viewMode === 'deadline' ? 'bg-rose-600 text-white shadow shadow-rose-600/30' : 'text-slate-400 hover:text-white'}`}>
+                                    <i className="fa-solid fa-clock-rotate-left"></i> Hạn Chót ({allDeadlines.filter(d => !d.completed).length})
                                 </button>
                                 <button
                                     onClick={() => setViewMode('summary')}
@@ -977,6 +1168,138 @@
                         </div>
                     )}
 
+                    {/* VIEW 4: DEADLINE & TO-DO MANAGER */}
+                    {viewMode === 'deadline' && (
+                        <div className="space-y-6">
+                            {/* Header Bar & Actions */}
+                            <div className="bg-slate-800/80 border border-slate-700/80 rounded-2xl p-5 shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+                                <div>
+                                    <h3 className="text-xl font-bold text-white flex items-center gap-2">
+                                        <i className="fa-solid fa-clock-rotate-left text-rose-400"></i>
+                                        Quản Lý Hạn Chót & Việc Cần Làm
+                                    </h3>
+                                    <p className="text-xs text-slate-400 mt-1">
+                                        Tổng hợp bài kiểm tra từ lịch học và việc cần làm cá nhân (lưu tự động vào file <code className="text-rose-400 bg-slate-900 px-1.5 py-0.5 rounded font-mono">todos.json</code>).
+                                    </p>
+                                </div>
+                                <button
+                                    onClick={() => { setEditingTodo(null); setIsTodoModalOpen(true); }}
+                                    className="px-4 py-2 bg-gradient-to-r from-rose-600 to-rose-500 hover:from-rose-500 hover:to-rose-400 text-white font-bold text-xs rounded-xl shadow-lg shadow-rose-600/30 flex items-center gap-2 transition">
+                                    <i className="fa-solid fa-plus text-sm"></i> + Thêm Việc Cần Làm
+                                </button>
+                            </div>
+
+                            {/* Filter Sub-Tabs */}
+                            <div className="flex items-center gap-2 flex-wrap text-xs">
+                                {[
+                                    { id: 'ALL', label: 'Tất cả', icon: 'fa-layer-group' },
+                                    { id: 'EXAM', label: 'Bài kiểm tra', icon: 'fa-file-signature' },
+                                    { id: 'TASK', label: 'Việc cá nhân', icon: 'fa-list-check' },
+                                    { id: 'PENDING', label: 'Chưa xong', icon: 'fa-hourglass-start' },
+                                    { id: 'COMPLETED', label: 'Đã hoàn thành', icon: 'fa-circle-check' }
+                                ].map(f => (
+                                    <button
+                                        key={f.id}
+                                        onClick={() => setDeadlineFilter(f.id)}
+                                        className={`px-3 py-1.5 rounded-lg font-semibold flex items-center gap-1.5 transition ${deadlineFilter === f.id ? 'bg-rose-600 text-white shadow shadow-rose-600/20' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'}`}>
+                                        <i className={`fa-solid ${f.icon}`}></i> {f.label}
+                                    </button>
+                                ))}
+                            </div>
+
+                            {/* Deadlines List */}
+                            {allDeadlines.length === 0 ? (
+                                <div className="bg-slate-800/50 border border-slate-700/60 rounded-2xl p-10 text-center text-slate-400">
+                                    <i className="fa-solid fa-calendar-check text-4xl text-emerald-400 mb-3"></i>
+                                    <p className="text-sm font-semibold">Chưa có hạn chót hoặc việc cần làm nào!</p>
+                                    <button
+                                        onClick={() => { setEditingTodo(null); setIsTodoModalOpen(true); }}
+                                        className="mt-3 px-4 py-2 bg-rose-600 text-white text-xs font-semibold rounded-lg">
+                                        + Thêm Việc Cần Làm Mới
+                                    </button>
+                                </div>
+                            ) : (
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                    {allDeadlines.filter(item => {
+                                        if (deadlineFilter === 'EXAM') return item.isExam;
+                                        if (deadlineFilter === 'TASK') return !item.isExam;
+                                        if (deadlineFilter === 'PENDING') return !item.completed;
+                                        if (deadlineFilter === 'COMPLETED') return item.completed;
+                                        return true;
+                                    }).map(item => {
+                                        const rem = getDaysRemaining(item.date);
+                                        return (
+                                            <div
+                                                key={item.id}
+                                                className={`p-4 rounded-xl border transition flex flex-col justify-between ${item.completed ? 'bg-slate-900/60 border-slate-800 opacity-60' : 'bg-slate-800/80 border-slate-700 hover:border-slate-500 shadow-lg'}`}>
+                                                <div>
+                                                    <div className="flex items-center justify-between mb-2">
+                                                        <div className="flex items-center gap-2 flex-wrap">
+                                                            <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase text-white ${item.isExam ? 'bg-rose-600' : 'bg-indigo-600'}`}>
+                                                                {item.isExam ? '🎯 Bài Kiểm Tra' : '📝 Việc Cá Nhân'}
+                                                            </span>
+                                                            {item.subjectTag && (
+                                                                <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-900 text-slate-300 border border-slate-700">
+                                                                    {item.subjectTag}
+                                                                </span>
+                                                            )}
+                                                        </div>
+
+                                                        {/* Actions for custom todo */}
+                                                        {!item.isExam && (
+                                                            <div className="flex items-center gap-2 text-slate-400 text-xs no-print">
+                                                                <button
+                                                                    onClick={() => { setEditingTodo(item); setIsTodoModalOpen(true); }}
+                                                                    className="hover:text-white" title="Sửa">
+                                                                    <i className="fa-solid fa-pen"></i>
+                                                                </button>
+                                                                <button
+                                                                    onClick={() => handleDeleteTodo(item.id)}
+                                                                    className="hover:text-red-400" title="Xóa">
+                                                                    <i className="fa-solid fa-trash"></i>
+                                                                </button>
+                                                            </div>
+                                                        )}
+                                                    </div>
+
+                                                    <div className="flex items-start gap-2.5">
+                                                        {!item.isExam && (
+                                                            <button
+                                                                onClick={() => handleToggleTodoComplete(item.id)}
+                                                                className={`mt-1 w-5 h-5 rounded border flex items-center justify-center transition shrink-0 ${item.completed ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-slate-600 hover:border-indigo-400'}`}>
+                                                                {item.completed && <i className="fa-solid fa-check text-xs"></i>}
+                                                            </button>
+                                                        )}
+                                                        <div>
+                                                            <h4 className={`font-bold text-base ${item.completed ? 'line-through text-slate-400' : 'text-white'}`}>
+                                                                {item.title}
+                                                            </h4>
+                                                            {item.note && (
+                                                                <p className="text-xs text-slate-400 mt-1 italic">
+                                                                    "{item.note}"
+                                                                </p>
+                                                            )}
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                <div className="mt-3 pt-2.5 border-t border-slate-700/60 flex items-center justify-between text-xs">
+                                                    <span className="text-slate-300 font-mono font-medium flex items-center gap-1.5">
+                                                        <i className="fa-regular fa-calendar"></i>
+                                                        {item.date} {item.time && `(${item.time})`}
+                                                    </span>
+                                                    <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${rem.status === 'overdue' ? 'bg-red-950 text-red-300 border border-red-800' : rem.status === 'today' ? 'bg-rose-500 text-white animate-pulse' : rem.status === 'urgent' ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' : 'bg-slate-900 text-slate-300 border border-slate-700'}`}>
+                                                        {rem.text}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </div>
+                    )}
+
                     {/* FLOATING HOVER TOOLTIP / POPOVER */}
                     {activeHover && (
                         <div
@@ -1044,7 +1367,7 @@
                         </div>
                     )}
 
-                    {/* MODAL THÊM / SỬA LỊCH */}
+                    {/* MODAL THÊM / SỬA LỊCH HỌC */}
                     {isModalOpen && (
                         <ModalForm
                             item={editingItem}
@@ -1054,6 +1377,150 @@
                         />
                     )}
 
+                    {/* MODAL THÊM / SỬA VIỆC CẦN LÀM */}
+                    {isTodoModalOpen && (
+                        <ModalTodoForm
+                            item={editingTodo}
+                            existingSubjects={availableSubjects}
+                            onSave={handleSaveTodo}
+                            onClose={() => setIsTodoModalOpen(false)}
+                        />
+                    )}
+
+                </div>
+            );
+        }
+
+        // Component Modal Todo Form
+        function ModalTodoForm({ item, existingSubjects = [], onSave, onClose }) {
+            const [title, setTitle] = useState(item ? item.title : '');
+            const [date, setDate] = useState(item ? item.date : new Date().toISOString().split('T')[0]);
+            const [time, setTime] = useState(item ? item.time : '23:59');
+            const [subjectTag, setSubjectTag] = useState(item ? (item.subjectTag || '') : '');
+            const [priority, setPriority] = useState(item ? item.priority : 'medium');
+            const [note, setNote] = useState(item ? (item.note || '') : '');
+
+            const handleSubmit = (e) => {
+                e.preventDefault();
+                if (!title) return alert('Vui lòng nhập tên công việc');
+
+                onSave({
+                    id: item ? item.id : String(Date.now()),
+                    title,
+                    date: date || new Date().toISOString().split('T')[0],
+                    time: time || '23:59',
+                    subjectTag: subjectTag.trim(),
+                    priority,
+                    note,
+                    completed: item ? item.completed : false
+                });
+            };
+
+            return (
+                <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+                    <div className="bg-slate-800 border border-slate-700 rounded-2xl max-w-md w-full p-6 shadow-2xl relative">
+                        <button
+                            onClick={onClose}
+                            className="absolute right-4 top-4 text-slate-400 hover:text-white p-1">
+                            <i className="fa-solid fa-xmark text-lg"></i>
+                        </button>
+
+                        <h3 className="text-xl font-bold text-white mb-4 flex items-center gap-2">
+                            <i className="fa-solid fa-list-check text-rose-400"></i>
+                            {item ? 'Chỉnh Sửa Việc Cần Làm' : 'Thêm Việc Cần Làm Mới'}
+                        </h3>
+
+                        <form onSubmit={handleSubmit} className="space-y-4">
+                            <div>
+                                <label className="block text-xs font-semibold text-slate-300 mb-1">Tên việc / Nội dung hạn chót</label>
+                                <input
+                                    type="text"
+                                    required
+                                    value={title}
+                                    onChange={(e) => setTitle(e.target.value)}
+                                    placeholder="VD: Nộp bài tập lớn, Ôn thi..."
+                                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-rose-500"
+                                />
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label className="block text-xs font-semibold text-slate-300 mb-1">Ngày hạn chót</label>
+                                    <input
+                                        type="date"
+                                        required
+                                        value={date}
+                                        onChange={(e) => setDate(e.target.value)}
+                                        className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-rose-500"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-semibold text-slate-300 mb-1">Giờ hạn chót</label>
+                                    <input
+                                        type="time"
+                                        value={time}
+                                        onChange={(e) => setTime(e.target.value)}
+                                        className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-rose-500"
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label className="block text-xs font-semibold text-slate-300 mb-1">Môn học liên quan</label>
+                                    <input
+                                        type="text"
+                                        list="existing-subjects-todo"
+                                        value={subjectTag}
+                                        onChange={(e) => setSubjectTag(e.target.value)}
+                                        placeholder="VD: DFT, Mạng..."
+                                        className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-rose-500"
+                                    />
+                                    {existingSubjects.length > 0 && (
+                                        <datalist id="existing-subjects-todo">
+                                            {existingSubjects.map(s => <option key={s} value={s} />)}
+                                        </datalist>
+                                    )}
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-semibold text-slate-300 mb-1">Mức độ ưu tiên</label>
+                                    <select
+                                        value={priority}
+                                        onChange={(e) => setPriority(e.target.value)}
+                                        className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-rose-500">
+                                        <option value="high">Bắt buộc / Quan trọng</option>
+                                        <option value="medium">Bình thường</option>
+                                        <option value="low">Thấp</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div>
+                                <label className="block text-xs font-semibold text-slate-300 mb-1">Ghi chú chi tiết</label>
+                                <textarea
+                                    rows="2"
+                                    value={note}
+                                    onChange={(e) => setNote(e.target.value)}
+                                    placeholder="Nhập ghi chú yêu cầu, đường link tài liệu..."
+                                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-rose-500"
+                                />
+                            </div>
+
+                            <div className="pt-3 flex justify-end gap-2 border-t border-slate-700">
+                                <button
+                                    type="button"
+                                    onClick={onClose}
+                                    className="px-4 py-2 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded-lg text-sm font-medium">
+                                    Hủy
+                                </button>
+                                <button
+                                    type="submit"
+                                    className="px-4 py-2 bg-rose-600 hover:bg-rose-500 text-white rounded-lg text-sm font-semibold shadow-lg shadow-rose-600/30">
+                                    {item ? 'Cập nhật' : 'Thêm mới'}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
                 </div>
             );
         }

@@ -21,13 +21,19 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.end_headers()
 
     def do_POST(self):
+        target_file = None
         if self.path in ['/api/schedule', '/schedule.json']:
+            target_file = 'schedule.json'
+        elif self.path in ['/api/todos', '/todos.json']:
+            target_file = 'todos.json'
+
+        if target_file:
             content_length = int(self.headers.get('Content-Length', 0))
             post_data = self.rfile.read(content_length)
             
             try:
                 data = json.loads(post_data.decode('utf-8'))
-                json_path = os.path.join(DIRECTORY, 'schedule.json')
+                json_path = os.path.join(DIRECTORY, target_file)
                 with open(json_path, 'w', encoding='utf-8') as f:
                     json.dump(data, f, ensure_ascii=False, indent=2)
                 
@@ -35,7 +41,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 self.send_header('Content-Type', 'application/json; charset=utf-8')
                 self.send_header('Access-Control-Allow-Origin', '*')
                 self.end_headers()
-                response = {"status": "ok", "message": "Đã lưu vào schedule.json thành công!"}
+                response = {"status": "ok", "message": f"Đã lưu vào {target_file} thành công!"}
                 self.wfile.write(json.dumps(response, ensure_ascii=False).encode('utf-8'))
             except Exception as e:
                 self.send_response(500)
