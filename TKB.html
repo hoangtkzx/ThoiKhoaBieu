@@ -103,6 +103,71 @@
             return ((timeToMinutes(end) - timeToMinutes(start)) / 60).toFixed(1);
         };
 
+        // Thuật toán chia cột hiển thị song song cho các buổi học bị trùng giờ
+        const getOverlapLayout = (events) => {
+            if (!events || events.length === 0) return {};
+            
+            const sorted = [...events].sort((a, b) => {
+                const startA = timeToMinutes(a.start);
+                const startB = timeToMinutes(b.start);
+                if (startA !== startB) return startA - startB;
+                return (timeToMinutes(b.end) - startB) - (timeToMinutes(a.end) - startA);
+            });
+
+            const clusters = [];
+            let currentCluster = [];
+            let clusterEnd = -1;
+
+            sorted.forEach(event => {
+                const start = timeToMinutes(event.start);
+                const end = timeToMinutes(event.end);
+
+                if (currentCluster.length === 0 || start < clusterEnd) {
+                    currentCluster.push(event);
+                    if (end > clusterEnd) clusterEnd = end;
+                } else {
+                    clusters.push(currentCluster);
+                    currentCluster = [event];
+                    clusterEnd = end;
+                }
+            });
+            if (currentCluster.length > 0) {
+                clusters.push(currentCluster);
+            }
+
+            const layout = {};
+            clusters.forEach(cluster => {
+                const columns = [];
+                cluster.forEach(event => {
+                    const start = timeToMinutes(event.start);
+                    let placed = false;
+                    for (let c = 0; c < columns.length; c++) {
+                        const lastInCol = columns[c][columns[c].length - 1];
+                        if (timeToMinutes(lastInCol.end) <= start) {
+                            columns[c].push(event);
+                            event._col = c;
+                            placed = true;
+                            break;
+                        }
+                    }
+                    if (!placed) {
+                        columns.push([event]);
+                        event._col = columns.length - 1;
+                    }
+                });
+
+                const totalCols = columns.length;
+                cluster.forEach(event => {
+                    layout[event.id] = {
+                        colIndex: event._col,
+                        totalCols: totalCols
+                    };
+                });
+            });
+
+            return layout;
+        };
+
         function App() {
             const [schedule, setSchedule] = useState([]);
             const [dataStatus, setDataStatus] = useState({ loaded: false, message: 'Đang tải dữ liệu...', type: 'info' });
@@ -196,6 +261,17 @@
                     return matchesSearch && matchesSubject && matchesDay;
                 });
             }, [schedule, searchQuery, selectedSubject, selectedDayFilter]);
+
+            // Tính toán vị trí hiển thị song song cho các buổi học trùng giờ
+            const overlapLayout = useMemo(() => {
+                const layout = {};
+                DAYS.forEach(day => {
+                    const dayEvents = filteredSchedule.filter(item => item.day === day.id);
+                    const dayLayout = getOverlapLayout(dayEvents);
+                    Object.assign(layout, dayLayout);
+                });
+                return layout;
+            }, [filteredSchedule]);
 
             // Thống kê giờ học theo môn
             const subjectStats = useMemo(() => {
@@ -566,6 +642,9 @@
                                                                     const heightPx = (durationMin / 60) * 68;
                                                                     const topOffsetPx = ((startMin % 60) / 60) * 68;
                                                                     const hasExams = item.exams && item.exams.length > 0;
+                                                                    const pos = overlapLayout[item.id] || { colIndex: 0, totalCols: 1 };
+                                                                    const widthPct = 100 / pos.totalCols;
+                                                                    const leftPct = pos.colIndex * widthPct;
 
                                                                     return (
                                                                         <div
@@ -573,11 +652,13 @@
                                                                             style={{
                                                                                 height: `${Math.max(heightPx, 52)}px`,
                                                                                 top: `${topOffsetPx}px`,
-                                                                                zIndex: 5
+                                                                                width: `calc(${widthPct}% - 4px)`,
+                                                                                left: `calc(${leftPct}% + 2px)`,
+                                                                                zIndex: activeHover && activeHover.item && activeHover.item.id === item.id ? 40 : 5 + pos.colIndex
                                                                             }}
                                                                             onMouseEnter={(e) => handleMouseEnter(e, item)}
                                                                             onMouseLeave={handleMouseLeave}
-                                                                            className={`absolute left-1 right-1 p-2 rounded-xl border-l-4 shadow-lg overflow-hidden transition-all hover:scale-[1.02] hover:z-30 cursor-pointer group/card ${item.color || 'bg-indigo-500/20 border-indigo-500 text-indigo-200'}`}>
+                                                                            className={`absolute p-2 rounded-xl border-l-4 shadow-lg overflow-hidden transition-all hover:scale-[1.02] hover:z-30 cursor-pointer group/card ${item.color || 'bg-indigo-500/20 border-indigo-500 text-indigo-200'}`}>
                                                                             
                                                                             <div className="flex items-start justify-between gap-1">
                                                                                 <span className="font-extrabold text-xs tracking-wide leading-tight line-clamp-2">

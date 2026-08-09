@@ -1,6 +1,7 @@
 [
   {
-    "name": "DFT",
+    "id": "1786276429888",
+    "name": "DFT - Lý thuyết",
     "day": 1,
     "start": "08:00",
     "end": "10:00",
@@ -8,7 +9,18 @@
     "description": "Học mô phỏng",
     "exams": [],
     "color": "bg-emerald-500/20 border-emerald-500 text-emerald-300",
-    "badgeColor": "bg-emerald-500",
-    "id": "1786276429888"
+    "badgeColor": "bg-emerald-500"
+  },
+  {
+    "id": "1786276429889",
+    "name": "HDC - Thực hành",
+    "day": 1,
+    "start": "08:30",
+    "end": "10:30",
+    "subjectTag": "HDC",
+    "description": "Thực hành thiết kế vi mạch",
+    "exams": [],
+    "color": "bg-sky-500/20 border-sky-500 text-sky-300",
+    "badgeColor": "bg-sky-500"
   }
 ]
