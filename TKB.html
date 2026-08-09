@@ -769,9 +769,9 @@
                                         <button
                                             onClick={() => setIsVersionModalOpen(true)}
                                             title="Bấm để xem lịch sử phiên bản & Sao lưu dữ liệu"
-                                            className="text-xs font-bold px-2.5 py-1 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40 hover:bg-rose-500/30 transition flex items-center gap-1.5 shadow">
-                                            <i className="fa-solid fa-code-branch text-rose-400"></i>
-                                            v1.1.0-beta [BETA]
+                                            className="text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500/30 transition flex items-center gap-1.5 shadow">
+                                            <i className="fa-solid fa-code-branch text-emerald-400"></i>
+                                            v1.2.0 [STABLE]
                                         </button>
                                     </h1>
                                     <p className="text-xs sm:text-sm text-slate-400 mt-0.5">
@@ -1692,8 +1692,9 @@
             const backupInputRef = useRef(null);
 
             const changelog = [
-                { version: 'v1.1.0-beta', date: '2026-08-09', branch: 'develop', status: 'BETA (Thử nghiệm)', notes: ['Thêm Quản Lý Hạn Chót (Deadline) & To-Do List (lưu todos.json)', 'Thêm Widget hiển thị Deadline gần nhất', 'Tự động đảo giờ học khi giờ kết thúc < giờ bắt đầu', 'Hệ thống Quản lý phiên bản & Sao lưu dữ liệu'] },
-                { version: 'v1.0.0', date: '2026-08-09', branch: 'main', status: 'STABLE (Bản chuẩn)', notes: ['Thời khóa biểu tuần đầy đủ tính năng', 'Bộ chọn màu sắc đại diện cho từng môn học', 'Thống kê giờ học & danh sách bài kiểm tra'] }
+                { version: 'v1.2.0', date: '2026-08-09', branch: 'main', status: 'STABLE (Chính thức)', notes: ['Thêm Sao Chép & Dán lịch học (Copy/Paste, Ctrl+V, Menu chuột phải)', 'Thêm Xóa nhanh lịch bằng phím Delete / Backspace', 'Thêm Hoàn tác (Undo Ctrl+Z) khi lỡ tay xóa/sửa', 'Hệ thống quản lý phiên bản & Backup dữ liệu 1-click'] },
+                { version: 'v1.1.0', date: '2026-08-09', branch: 'main', status: 'STABLE', notes: ['Thêm Quản Lý Hạn Chót (Deadline) & To-Do List (lưu todos.json)', 'Thêm Widget hiển thị Deadline gần nhất', 'Tự động đảo giờ học khi giờ kết thúc < giờ bắt đầu'] },
+                { version: 'v1.0.0', date: '2026-08-09', branch: 'main', status: 'STABLE', notes: ['Thời khóa biểu tuần đầy đủ tính năng', 'Bộ chọn màu sắc đại diện cho từng môn học', 'Thống kê giờ học & danh sách bài kiểm tra'] }
             ];
 
             return (
