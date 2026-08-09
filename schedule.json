@@ -1,1 +1,26 @@
-[]
+[
+  {
+    "name": "ádadsa",
+    "day": 1,
+    "start": "08:00",
+    "end": "10:00",
+    "subjectTag": "DFT",
+    "description": "ádad",
+    "exams": [],
+    "color": "bg-emerald-950 border-emerald-500 text-emerald-200",
+    "badgeColor": "bg-emerald-500",
+    "id": "1786282039054"
+  },
+  {
+    "name": "Hòn",
+    "day": 1,
+    "start": "08:00",
+    "end": "10:00",
+    "subjectTag": "DFT",
+    "description": "",
+    "exams": [],
+    "color": "bg-emerald-950 border-emerald-500 text-emerald-200",
+    "badgeColor": "bg-emerald-500",
+    "id": "1786282304990"
+  }
+]
