@@ -643,38 +643,41 @@
                                             const isWithin = nowH >= 7 && nowH <= 22;
                                             const topPx = isWithin ? ((nowH - 7) * 60 + nowM) * (70 / 60) : -1;
                                             const timeStr = `${String(nowH).padStart(2, '0')}:${String(nowM).padStart(2, '0')}`;
+                                            const todayColIdx = DAYS.findIndex(d => d.id === currentDayIndex);
 
                                             return (
                                                 <React.Fragment>
                                                     {isWithin && topPx >= 0 && (
                                                         <div 
                                                             style={{ top: `${topPx}px` }} 
-                                                            className="absolute left-0 right-0 z-25 pointer-events-none flex items-center transition-all duration-500">
+                                                            className="absolute left-0 right-0 z-25 pointer-events-none transition-all duration-500">
                                                             {/* Live Time Badge bên cột mốc giờ */}
-                                                            <div className="w-[80px] flex justify-end pr-1.5 shrink-0">
+                                                            <div className="absolute left-0 w-[80px] flex justify-end pr-1.5 -top-2">
                                                                 <span className="bg-rose-600 text-white font-mono text-[10px] px-1.5 py-0.5 rounded-full font-bold shadow-md shadow-rose-900/80 flex items-center gap-1">
                                                                     <span className="w-1.5 h-1.5 bg-white rounded-full animate-ping"></span>
                                                                     {timeStr}
                                                                 </span>
                                                             </div>
 
-                                                            {/* Vạch phát sáng Neon */}
-                                                            <div className="flex-1 relative h-[2px] bg-rose-500 shadow-[0_0_10px_#f43f5e,0_0_3px_#f43f5e]">
-                                                                {/* Pulsing Dot trên cột Hôm Nay */}
-                                                                {currentDayIndex >= 0 && currentDayIndex <= 6 && (
-                                                                    <div 
-                                                                        style={{ left: `calc(${((currentDayIndex + 0.5) / 7) * 100}% - 5px)` }}
-                                                                        className="absolute -top-[4px] w-3 h-3 bg-rose-500 rounded-full shadow-[0_0_12px_#f43f5e] animate-pulse">
-                                                                    </div>
-                                                                )}
-                                                            </div>
+                                                            {/* Vạch phát sáng Neon CHỈ NẰM TRONG CỘT HÔM NAY */}
+                                                            {todayColIdx >= 0 && (
+                                                                <div 
+                                                                    style={{ 
+                                                                        left: `calc(80px + (${todayColIdx} / 7) * (100% - 80px))`,
+                                                                        width: `calc((1 / 7) * (100% - 80px))` 
+                                                                    }}
+                                                                    className="absolute h-[2px] bg-rose-500 shadow-[0_0_10px_#f43f5e,0_0_4px_#f43f5e]">
+                                                                    {/* Pulsing Dot ở giữa cột Hôm Nay */}
+                                                                    <div className="absolute -top-[4px] left-1/2 -translate-x-1/2 w-3 h-3 bg-rose-500 rounded-full shadow-[0_0_12px_#f43f5e] animate-pulse"></div>
+                                                                </div>
+                                                            )}
                                                         </div>
                                                     )}
 
                                                     {HOURS.map(hour => {
                                                         const isCurrentHour = hour === nowH;
                                                         return (
-                                                            <div key={hour} className={`grid grid-cols-[80px_repeat(7,1fr)] min-h-[70px] relative group hover:bg-slate-800/20 ${isCurrentHour ? 'bg-rose-950/20' : ''}`}>
+                                                            <div key={hour} className="grid grid-cols-[80px_repeat(7,1fr)] min-h-[70px] relative group hover:bg-slate-800/20">
                                                                 {/* Hour label */}
                                                                 <div className={`p-2 text-right pr-3 text-xs font-semibold border-r border-slate-800 select-none flex items-start justify-end ${isCurrentHour ? 'text-rose-400 font-bold' : 'text-slate-500'}`}>
                                                                     {hour > 12 ? `${hour - 12} PM` : hour === 12 ? '12 PM' : `${hour} AM`}
@@ -686,9 +689,10 @@
                                                                         const startHour = parseInt(item.start.split(':')[0], 10);
                                                                         return item.day === day.id && startHour === hour;
                                                                     });
+                                                                    const isTodaySlot = day.id === currentDayIndex && isCurrentHour;
 
                                                                     return (
-                                                                        <div key={day.id} className="border-r border-slate-800/60 last:border-r-0 p-1 relative">
+                                                                        <div key={day.id} className={`border-r border-slate-800/60 last:border-r-0 p-1 relative ${isTodaySlot ? 'bg-rose-950/30' : ''}`}>
                                                                             {slotItems.map(item => {
                                                                                 const startMin = timeToMinutes(item.start);
                                                                                 const endMin = timeToMinutes(item.end);
