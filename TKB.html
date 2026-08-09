@@ -454,8 +454,8 @@
                         <div className="flex flex-wrap items-center gap-2">
                             <button
                                 onClick={() => { setEditingItem(null); setIsModalOpen(true); }}
-                                className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-sm font-semibold flex items-center gap-2 shadow-lg shadow-indigo-600/20 transition-all">
-                                <i className="fa-solid fa-plus"></i> Thêm Lịch
+                                className="px-4 py-2 bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 text-white rounded-xl text-sm font-bold flex items-center gap-2 shadow-lg shadow-indigo-600/30 hover:shadow-indigo-500/50 hover:scale-[1.02] active:scale-95 transition-all duration-200">
+                                <i className="fa-solid fa-calendar-plus text-base"></i> + Thêm Lịch
                             </button>
 
                             {/* Import File JSON */}
@@ -1084,6 +1084,51 @@
             const [examRoom, setExamRoom] = useState('');
             const [examType, setExamType] = useState('Trắc nghiệm');
 
+            // Helper format phút thành HH:MM
+            const formatMinutesToTime = (mins) => {
+                const normalizedMins = Math.max(0, Math.min(23 * 60 + 59, mins));
+                const h = String(Math.floor(normalizedMins / 60)).padStart(2, '0');
+                const m = String(normalizedMins % 60).padStart(2, '0');
+                return `${h}:${m}`;
+            };
+
+            // Xử lý thay đổi Giờ bắt đầu
+            const handleStartChange = (newStart) => {
+                if (!newStart) return;
+                const startMins = timeToMinutes(newStart);
+                const endMins = timeToMinutes(end);
+
+                if (startMins >= endMins) {
+                    setStart(newStart);
+                    setEnd(formatMinutesToTime(startMins + 60));
+                } else {
+                    setStart(newStart);
+                }
+            };
+
+            // Xử lý thay đổi Giờ kết thúc (Tự động ĐẢO GIỜ nếu end < start)
+            const handleEndChange = (newEnd) => {
+                if (!newEnd) return;
+                const startMins = timeToMinutes(start);
+                const endMins = timeToMinutes(newEnd);
+
+                if (endMins < startMins) {
+                    // ĐẢO GIỜ: nếu kết thúc nhỏ hơn bắt đầu (ví dụ chọn 7h mà bắt đầu là 8h -> 7h bắt đầu, 8h kết thúc)
+                    setStart(newEnd);
+                    setEnd(start);
+                } else if (endMins === startMins) {
+                    setEnd(formatMinutesToTime(startMins + 60));
+                } else {
+                    setEnd(newEnd);
+                }
+            };
+
+            // Nút tăng thời lượng nhanh (+1h, +2h, +3h, +4h)
+            const handleAddDurationHours = (hours) => {
+                const startMins = timeToMinutes(start);
+                setEnd(formatMinutesToTime(startMins + hours * 60));
+            };
+
             const handleAddExam = () => {
                 if (!examTitle) return alert('Vui lòng nhập tên bài kiểm tra');
                 setExams([...exams, { title: examTitle, date: examDate || 'Chưa xếp', room: examRoom || 'N/A', type: examType }]);
@@ -1192,26 +1237,60 @@
                                 </select>
                             </div>
 
-                            <div className="grid grid-cols-2 gap-3">
-                                <div>
-                                    <label className="block text-xs font-semibold text-slate-300 mb-1">Giờ bắt đầu</label>
-                                    <input
-                                        type="time"
-                                        required
-                                        value={start}
-                                        onChange={(e) => setStart(e.target.value)}
-                                        className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500"
-                                    />
+                            {/* Khu vực Chọn Thời Gian Được Trang Trí Đẹp Mắt */}
+                            <div className="bg-slate-900/90 border border-slate-700/80 rounded-xl p-3.5 space-y-3 shadow-inner">
+                                <div className="flex items-center justify-between">
+                                    <label className="text-xs font-bold text-indigo-300 uppercase tracking-wider flex items-center gap-1.5">
+                                        <i className="fa-regular fa-clock text-indigo-400"></i>
+                                        Khung Giờ Học
+                                    </label>
+                                    <span className="text-[11px] font-mono font-semibold px-2.5 py-0.5 rounded-full bg-indigo-950 text-indigo-300 border border-indigo-700/50 flex items-center gap-1">
+                                        <i className="fa-solid fa-hourglass-half text-indigo-400 text-[10px]"></i>
+                                        Thời lượng: {getDurationHours(start, end)}h
+                                    </span>
                                 </div>
-                                <div>
-                                    <label className="block text-xs font-semibold text-slate-300 mb-1">Giờ kết thúc</label>
-                                    <input
-                                        type="time"
-                                        required
-                                        value={end}
-                                        onChange={(e) => setEnd(e.target.value)}
-                                        className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500"
-                                    />
+
+                                <div className="grid grid-cols-2 gap-3">
+                                    <div>
+                                        <label className="block text-[11px] font-medium text-slate-400 mb-1">Giờ bắt đầu</label>
+                                        <input
+                                            type="time"
+                                            required
+                                            value={start}
+                                            onChange={(e) => handleStartChange(e.target.value)}
+                                            className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white font-mono focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-[11px] font-medium text-slate-400 mb-1">Giờ kết thúc</label>
+                                        <input
+                                            type="time"
+                                            required
+                                            value={end}
+                                            onChange={(e) => handleEndChange(e.target.value)}
+                                            className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white font-mono focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition"
+                                        />
+                                    </div>
+                                </div>
+
+                                {/* Nút chọn nhanh thời lượng học & Ghi chú tự đảo giờ */}
+                                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-800 text-[11px]">
+                                    <span className="text-slate-400 text-[10px] flex items-center gap-1 italic">
+                                        <i className="fa-solid fa-circle-info text-indigo-400"></i>
+                                        Tự đảo giờ nếu kết thúc &lt; bắt đầu
+                                    </span>
+                                    <div className="flex items-center gap-1.5">
+                                        <span className="text-slate-400 text-[10px]">Tăng nhanh:</span>
+                                        {[1, 2, 3, 4].map(h => (
+                                            <button
+                                                key={h}
+                                                type="button"
+                                                onClick={() => handleAddDurationHours(h)}
+                                                className="px-2 py-0.5 bg-slate-800 hover:bg-indigo-600 hover:text-white text-indigo-300 rounded font-mono font-semibold border border-slate-700 transition">
+                                                +{h}h
+                                            </button>
+                                        ))}
+                                    </div>
                                 </div>
                             </div>
 
