@@ -722,7 +722,7 @@
 
             // Lưu/Sửa lịch
             const handleSaveItem = (formData) => {
-                if (editingItem) {
+                if (editingItem && editingItem.id) {
                     updateSchedule(schedule.map(item => item.id === editingItem.id ? { ...formData, id: item.id } : item));
                 } else {
                     updateSchedule([...schedule, { ...formData, id: Date.now().toString() }]);
@@ -2025,7 +2025,7 @@
 
                         <h3 className="text-xl font-bold text-white mb-4 flex items-center gap-2">
                             <i className="fa-solid fa-pen-to-square text-indigo-400"></i>
-                            {item ? 'Chỉnh Sửa Buổi Học' : 'Thêm Buổi Học Mới'}
+                            {item && item.id ? 'Chỉnh Sửa Buổi Học' : 'Thêm Buổi Học Mới'}
                         </h3>
 
                         <form onSubmit={handleSubmit} className="space-y-4">
