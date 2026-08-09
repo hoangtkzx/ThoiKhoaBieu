@@ -1,0 +1,14 @@
+[
+  {
+    "name": "DFT",
+    "day": 1,
+    "start": "08:00",
+    "end": "10:00",
+    "subjectTag": "DFT",
+    "description": "Học mô phỏng",
+    "exams": [],
+    "color": "bg-emerald-500/20 border-emerald-500 text-emerald-300",
+    "badgeColor": "bg-emerald-500",
+    "id": "1786276429888"
+  }
+]

@@ -1,0 +1,1122 @@
+<!DOCTYPE html>
+<html lang="vi" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Thời Khóa Biểu Tuần</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        dft: '#10B981',      // Emerald Green
+                        hdc: '#0EA5E9',      // Sky Blue
+                        english: '#F59E0B',  // Amber/Gold
+                        data: '#EF4444',     // Red/Coral
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- React & ReactDOM CDN -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <!-- Babel for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+        }
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: rgba(156, 163, 175, 0.3);
+            border-radius: 9999px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+            background: rgba(156, 163, 175, 0.5);
+        }
+        @media print {
+            .no-print {
+                display: none !important;
+            }
+            .print-full {
+                width: 100% !important;
+                max-width: none !important;
+                box-shadow: none !important;
+            }
+        }
+        /* Custom Tooltip Animation */
+        .tooltip-popover {
+            animation: fadeIn 0.15s ease-out forwards;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(4px) scale(0.98); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+    </style>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen transition-colors duration-200">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useMemo, useRef } = React;
+
+        const DAYS = [
+            { id: 0, name: 'Chủ Nhật', short: 'CN' },
+            { id: 1, name: 'Thứ 2', short: 'T2' },
+            { id: 2, name: 'Thứ 3', short: 'T3' },
+            { id: 3, name: 'Thứ 4', short: 'T4' },
+            { id: 4, name: 'Thứ 5', short: 'T5' },
+            { id: 5, name: 'Thứ 6', short: 'T6' },
+            { id: 6, name: 'Thứ 7', short: 'T7' }
+        ];
+
+        const SUBJECT_COLORS = {
+            'DFT': { bg: 'bg-emerald-500/20', border: 'border-emerald-500', text: 'text-emerald-300', badge: 'bg-emerald-500' },
+            'HDC': { bg: 'bg-sky-500/20', border: 'border-sky-500', text: 'text-sky-300', badge: 'bg-sky-500' },
+            'Tiếng Anh': { bg: 'bg-amber-500/20', border: 'border-amber-500', text: 'text-amber-300', badge: 'bg-amber-500' },
+            'Mạng & PTDL': { bg: 'bg-red-500/20', border: 'border-red-500', text: 'text-red-200', badge: 'bg-red-500' }
+        };
+
+        const HOURS = Array.from({ length: 16 }, (_, i) => i + 7); // 7 AM to 22 PM
+
+        const timeToMinutes = (timeStr) => {
+            if (!timeStr) return 0;
+            const [h, m] = timeStr.split(':').map(Number);
+            return h * 60 + m;
+        };
+
+        const getDurationHours = (start, end) => {
+            return ((timeToMinutes(end) - timeToMinutes(start)) / 60).toFixed(1);
+        };
+
+        function App() {
+            const [schedule, setSchedule] = useState([]);
+            const [dataStatus, setDataStatus] = useState({ loaded: false, message: 'Đang tải dữ liệu...', type: 'info' });
+            const [viewMode, setViewMode] = useState('grid');
+            const [searchQuery, setSearchQuery] = useState('');
+            const [selectedSubject, setSelectedSubject] = useState('ALL');
+            const [selectedDayFilter, setSelectedDayFilter] = useState('ALL');
+            const [isModalOpen, setIsModalOpen] = useState(false);
+            const [editingItem, setEditingItem] = useState(null);
+
+            // Hover state for tooltip popover
+            const [activeHover, setActiveHover] = useState(null); // { item, x, y }
+
+            const fileInputRef = useRef(null);
+
+            const currentDayIndex = new Date().getDay();
+
+            // Load data from JSON file on mount with fallback
+            useEffect(() => {
+                async function loadScheduleData() {
+                    try {
+                        const response = await fetch('./schedule.json', { cache: 'no-store' });
+                        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                        const jsonData = await response.json();
+                        const list = Array.isArray(jsonData) ? jsonData : [];
+                        setSchedule(list);
+                        localStorage.setItem('user_schedule_v2', JSON.stringify(list));
+                        setDataStatus({
+                            loaded: true,
+                            message: `Đã nạp ${list.length} buổi học từ file schedule.json`,
+                            type: 'success'
+                        });
+                    } catch (err) {
+                        console.warn('Không thể fetch schedule.json tự động (CORS hoặc file:///):', err);
+                        // Fallback to localStorage
+                        const saved = localStorage.getItem('user_schedule_v2');
+                        if (saved) {
+                            try {
+                                const parsed = JSON.parse(saved);
+                                setSchedule(parsed);
+                                setDataStatus({
+                                    loaded: true,
+                                    message: 'Đã nạp thời khóa biểu từ bộ nhớ trình duyệt (localStorage).',
+                                    type: 'warning'
+                                });
+                                return;
+                            } catch (e) {}
+                        }
+                        setSchedule([]);
+                        setDataStatus({
+                            loaded: true,
+                            message: 'Chưa có lịch học nào trong file JSON. Bấm "+ Thêm Lịch" để bắt đầu.',
+                            type: 'info'
+                        });
+                    }
+                }
+                loadScheduleData();
+            }, []);
+
+            // Save to localStorage & send POST request to server to write schedule.json
+            const updateSchedule = async (newSchedule) => {
+                setSchedule(newSchedule);
+                localStorage.setItem('user_schedule_v2', JSON.stringify(newSchedule));
+                
+                try {
+                    const response = await fetch('/api/schedule', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(newSchedule)
+                    });
+                    if (response.ok) {
+                        setDataStatus({
+                            loaded: true,
+                            message: 'Đã tự động lưu dữ liệu vào file schedule.json!',
+                            type: 'success'
+                        });
+                    }
+                } catch (err) {
+                    console.log('Chế độ xem tĩnh hoặc không có server:', err);
+                }
+            };
+
+            // Filter schedule logic
+            const filteredSchedule = useMemo(() => {
+                return schedule.filter(item => {
+                    const matchesSearch = item.name.toLowerCase().includes(searchQuery.toLowerCase()) || 
+                                          (item.subjectTag && item.subjectTag.toLowerCase().includes(searchQuery.toLowerCase())) ||
+                                          (item.description && item.description.toLowerCase().includes(searchQuery.toLowerCase()));
+                    const matchesSubject = selectedSubject === 'ALL' || item.subjectTag === selectedSubject;
+                    const matchesDay = selectedDayFilter === 'ALL' || item.day === Number(selectedDayFilter);
+                    return matchesSearch && matchesSubject && matchesDay;
+                });
+            }, [schedule, searchQuery, selectedSubject, selectedDayFilter]);
+
+            // Thống kê giờ học theo môn
+            const subjectStats = useMemo(() => {
+                const stats = {};
+                schedule.forEach(item => {
+                    const duration = (timeToMinutes(item.end) - timeToMinutes(item.start)) / 60;
+                    const tag = item.subjectTag || 'Khác';
+                    if (!stats[tag]) {
+                        stats[tag] = { count: 0, hours: 0, color: item.badgeColor || 'bg-indigo-500', examCount: 0 };
+                    }
+                    stats[tag].count += 1;
+                    stats[tag].hours += duration;
+                    if (item.exams && item.exams.length > 0) {
+                        stats[tag].examCount += item.exams.length;
+                    }
+                });
+                return stats;
+            }, [schedule]);
+
+            const totalWeeklyHours = useMemo(() => {
+                return Object.values(subjectStats).reduce((acc, curr) => acc + curr.hours, 0);
+            }, [subjectStats]);
+
+            const totalExams = useMemo(() => {
+                return schedule.reduce((acc, item) => acc + (item.exams ? item.exams.length : 0), 0);
+            }, [schedule]);
+
+            // Export to JSON File
+            const handleExportJSON = () => {
+                const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(schedule, null, 2));
+                const downloadAnchor = document.createElement('a');
+                downloadAnchor.setAttribute("href", dataStr);
+                downloadAnchor.setAttribute("download", "schedule.json");
+                document.body.appendChild(downloadAnchor);
+                downloadAnchor.click();
+                downloadAnchor.remove();
+            };
+
+            // Import from JSON File
+            const handleImportJSON = (e) => {
+                const fileReader = new FileReader();
+                if (e.target.files && e.target.files[0]) {
+                    fileReader.readAsText(e.target.files[0], "UTF-8");
+                    fileReader.onload = (event) => {
+                        try {
+                            const importedData = JSON.parse(event.target.result);
+                            if (Array.isArray(importedData)) {
+                                updateSchedule(importedData);
+                                setDataStatus({
+                                    loaded: true,
+                                    message: `Đã nạp ${importedData.length} buổi học từ file JSON tải lên!`,
+                                    type: 'success'
+                                });
+                            } else {
+                                alert("Cấu trúc file JSON không đúng định dạng mảng thời khóa biểu.");
+                            }
+                        } catch (error) {
+                            alert("Đã xảy ra lỗi khi đọc file JSON: " + error.message);
+                        }
+                    };
+                }
+            };
+
+            // Xóa toàn bộ lịch học
+            const handleClearAll = () => {
+                if (confirm('Bạn có chắc chắn muốn xóa toàn bộ buổi học khỏi thời khóa biểu?')) {
+                    updateSchedule([]);
+                    setDataStatus({
+                        loaded: true,
+                        message: 'Đã xóa toàn bộ buổi học thành công.',
+                        type: 'info'
+                    });
+                }
+            };
+
+            // Lưu/Sửa lịch
+            const handleSaveItem = (formData) => {
+                if (editingItem) {
+                    updateSchedule(schedule.map(item => item.id === editingItem.id ? { ...formData, id: item.id } : item));
+                } else {
+                    updateSchedule([...schedule, { ...formData, id: Date.now().toString() }]);
+                }
+                setIsModalOpen(false);
+                setEditingItem(null);
+            };
+
+            // Xóa lịch
+            const handleDeleteItem = (id) => {
+                if (confirm('Xóa buổi học này khỏi thời khóa biểu?')) {
+                    updateSchedule(schedule.filter(item => item.id !== id));
+                }
+            };
+
+            // Hover handlers for floating tooltip
+            const handleMouseEnter = (e, item) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                setActiveHover({
+                    item,
+                    x: Math.min(rect.left + rect.width / 2, window.innerWidth - 180),
+                    y: rect.top < 220 ? rect.bottom + 10 : rect.top - 10,
+                    position: rect.top < 220 ? 'bottom' : 'top'
+                });
+            };
+
+            const handleMouseLeave = () => {
+                setActiveHover(null);
+            };
+
+            return (
+                <div className="max-w-7xl mx-auto px-3 sm:px-6 py-6 pb-20 relative">
+                    
+                    {/* Header */}
+                    <header className="mb-4 flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-800 pb-5 no-print">
+                        <div>
+                            <div className="flex items-center gap-3">
+                                <div className="p-2.5 bg-indigo-600/20 text-indigo-400 rounded-xl border border-indigo-500/30">
+                                    <i className="fa-solid fa-calendar-week text-xl"></i>
+                                </div>
+                                <div>
+                                    <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white flex items-center gap-2">
+                                        Thời Khóa Biểu Tuần
+                                        <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                                            JSON Enabled
+                                        </span>
+                                    </h1>
+                                    <p className="text-xs sm:text-sm text-slate-400 mt-0.5">
+                                        Lịch học, mô tả môn học & theo dõi bài kiểm tra
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Top Action Buttons */}
+                        <div className="flex flex-wrap items-center gap-2">
+                            <button 
+                                onClick={() => { setEditingItem(null); setIsModalOpen(true); }}
+                                className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-sm font-semibold flex items-center gap-2 shadow-lg shadow-indigo-600/20 transition-all">
+                                <i className="fa-solid fa-plus"></i> Thêm Lịch
+                            </button>
+
+                            {/* Import File JSON */}
+                            <input 
+                                type="file" 
+                                ref={fileInputRef} 
+                                onChange={handleImportJSON} 
+                                accept=".json" 
+                                className="hidden" 
+                            />
+                            <button 
+                                onClick={() => fileInputRef.current && fileInputRef.current.click()}
+                                title="Đọc dữ liệu từ file schedule.json trên máy"
+                                className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-emerald-400 rounded-lg text-sm font-medium border border-slate-700 flex items-center gap-2 transition">
+                                <i className="fa-solid fa-file-import"></i> Nạp JSON
+                            </button>
+
+                            {/* Export JSON */}
+                            <button 
+                                onClick={handleExportJSON}
+                                title="Tải về file schedule.json hiện tại"
+                                className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-sky-400 rounded-lg text-sm font-medium border border-slate-700 flex items-center gap-2 transition">
+                                <i className="fa-solid fa-file-export"></i> Xuất JSON
+                            </button>
+
+                            <button 
+                                onClick={() => window.print()} 
+                                className="px-3 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-sm font-medium border border-slate-700 flex items-center gap-2 transition">
+                                <i className="fa-solid fa-print"></i> In / PDF
+                            </button>
+                            <button 
+                                onClick={handleClearAll}
+                                title="Xóa tất cả buổi học"
+                                className="px-3 py-2 bg-slate-800 hover:bg-red-900/30 hover:text-red-300 text-slate-400 rounded-lg text-sm border border-slate-700 transition">
+                                <i className="fa-solid fa-trash-can"></i>
+                            </button>
+                        </div>
+                    </header>
+
+                    {/* Data Loading Status Banner */}
+                    {dataStatus.message && (
+                        <div className={`mb-5 p-3 rounded-xl border flex items-center justify-between text-xs sm:text-sm no-print ${
+                            dataStatus.type === 'success' ? 'bg-emerald-950/40 border-emerald-700/60 text-emerald-300' :
+                            dataStatus.type === 'warning' ? 'bg-amber-950/40 border-amber-700/60 text-amber-300' :
+                            'bg-slate-800 border-slate-700 text-slate-300'
+                        }`}>
+                            <div className="flex items-center gap-2">
+                                <i className={`fa-solid ${dataStatus.type === 'success' ? 'fa-circle-check text-emerald-400' : 'fa-triangle-exclamation text-amber-400'}`}></i>
+                                <span>{dataStatus.message}</span>
+                            </div>
+                            <span className="text-[11px] opacity-75 hidden sm:inline">
+                                💡 Tip: Chạy <code className="bg-slate-900 px-1.5 py-0.5 rounded text-indigo-300 font-mono">python server.py</code> để tự động kết nối <code className="text-emerald-300 font-mono">schedule.json</code>
+                            </span>
+                        </div>
+                    )}
+
+                    {/* Stats Summary Widget */}
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
+                        <div className="p-3.5 bg-slate-800/80 border border-slate-700/60 rounded-xl flex items-center gap-3">
+                            <div className="w-10 h-10 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center font-bold text-lg">
+                                <i className="fa-regular fa-clock"></i>
+                            </div>
+                            <div>
+                                <div className="text-xs text-slate-400 font-medium">Tổng giờ học</div>
+                                <div className="text-lg font-bold text-white">{totalWeeklyHours} giờ / tuần</div>
+                            </div>
+                        </div>
+                        <div className="p-3.5 bg-slate-800/80 border border-slate-700/60 rounded-xl flex items-center gap-3">
+                            <div className="w-10 h-10 rounded-lg bg-sky-500/10 text-sky-400 flex items-center justify-center font-bold text-lg">
+                                <i className="fa-solid fa-book"></i>
+                            </div>
+                            <div>
+                                <div className="text-xs text-slate-400 font-medium">Tổng buổi học</div>
+                                <div className="text-lg font-bold text-white">{schedule.length} buổi</div>
+                            </div>
+                        </div>
+                        <div className="p-3.5 bg-slate-800/80 border border-slate-700/60 rounded-xl flex items-center gap-3">
+                            <div className="w-10 h-10 rounded-lg bg-red-500/10 text-red-400 flex items-center justify-center font-bold text-lg">
+                                <i className="fa-solid fa-pen-ruler"></i>
+                            </div>
+                            <div>
+                                <div className="text-xs text-slate-400 font-medium">Bài kiểm tra</div>
+                                <div className="text-lg font-bold text-red-400">{totalExams} bài KT</div>
+                            </div>
+                        </div>
+                        <div className="p-3.5 bg-slate-800/80 border border-slate-700/60 rounded-xl flex items-center gap-3">
+                            <div className="w-10 h-10 rounded-lg bg-indigo-500/10 text-indigo-400 flex items-center justify-center font-bold text-lg">
+                                <i className="fa-solid fa-calendar-day"></i>
+                            </div>
+                            <div>
+                                <div className="text-xs text-slate-400 font-medium">Hôm nay</div>
+                                <div className="text-lg font-bold text-indigo-300">{DAYS[currentDayIndex].name}</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Filter & View Controls */}
+                    <div className="bg-slate-800/90 border border-slate-700/80 rounded-xl p-3 sm:p-4 mb-6 shadow-md no-print">
+                        <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
+                            
+                            {/* View Switcher */}
+                            <div className="flex items-center bg-slate-900/80 p-1 rounded-lg border border-slate-700/60 self-start">
+                                <button 
+                                    onClick={() => setViewMode('grid')}
+                                    className={`px-3 py-1.5 rounded-md text-xs font-semibold flex items-center gap-2 transition ${viewMode === 'grid' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'}`}>
+                                    <i className="fa-solid fa-table-cells font-bold"></i> Lưới Tuần
+                                </button>
+                                <button 
+                                    onClick={() => setViewMode('agenda')}
+                                    className={`px-3 py-1.5 rounded-md text-xs font-semibold flex items-center gap-2 transition ${viewMode === 'agenda' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'}`}>
+                                    <i className="fa-solid fa-list-ul"></i> Danh Sách
+                                </button>
+                                <button 
+                                    onClick={() => setViewMode('summary')}
+                                    className={`px-3 py-1.5 rounded-md text-xs font-semibold flex items-center gap-2 transition ${viewMode === 'summary' ? 'bg-indigo-600 text-white shadow' : 'text-slate-400 hover:text-white'}`}>
+                                    <i className="fa-solid fa-chart-pie"></i> Thống Kê
+                                </button>
+                            </div>
+
+                            {/* Filters */}
+                            <div className="flex flex-wrap items-center gap-2.5">
+                                {/* Search input */}
+                                <div className="relative flex-1 min-w-[180px]">
+                                    <i className="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                                    <input 
+                                        type="text"
+                                        placeholder="Tìm môn, mô tả..."
+                                        value={searchQuery}
+                                        onChange={(e) => setSearchQuery(e.target.value)}
+                                        className="w-full bg-slate-900 border border-slate-700 rounded-lg pl-8 pr-3 py-1.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                                    />
+                                </div>
+
+                                {/* Subject Filter */}
+                                <select 
+                                    value={selectedSubject} 
+                                    onChange={(e) => setSelectedSubject(e.target.value)}
+                                    className="bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
+                                    <option value="ALL">Tất cả môn</option>
+                                    <option value="DFT">DFT</option>
+                                    <option value="HDC">HDC</option>
+                                    <option value="Tiếng Anh">Tiếng Anh</option>
+                                    <option value="Mạng & PTDL">Mạng & PTDL</option>
+                                </select>
+
+                                {/* Day Filter */}
+                                <select 
+                                    value={selectedDayFilter} 
+                                    onChange={(e) => setSelectedDayFilter(e.target.value)}
+                                    className="bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500">
+                                    <option value="ALL">Tất cả các ngày</option>
+                                    {DAYS.map(day => (
+                                        <option key={day.id} value={day.id}>{day.name}</option>
+                                    ))}
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* MAIN CONTENT VIEWS */}
+
+                    {schedule.length === 0 && (
+                        <div className="bg-slate-800/60 border border-slate-700/80 rounded-2xl p-10 text-center my-6 shadow-xl no-print">
+                            <div className="w-14 h-14 bg-indigo-500/10 text-indigo-400 rounded-full flex items-center justify-center mx-auto mb-3 text-2xl">
+                                <i className="fa-solid fa-calendar-plus"></i>
+                            </div>
+                            <h3 className="text-lg font-bold text-white mb-1">Thời khóa biểu chưa có dữ liệu</h3>
+                            <p className="text-slate-400 text-sm max-w-md mx-auto mb-5">
+                                Chưa có buổi học nào trong file <code className="text-emerald-400 bg-slate-900 px-2 py-0.5 rounded font-mono">schedule.json</code>. Bấm nút dưới đây để bắt đầu thêm buổi học mới!
+                            </p>
+                            <button 
+                                onClick={() => { setEditingItem(null); setIsModalOpen(true); }}
+                                className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm rounded-xl inline-flex items-center gap-2 shadow-lg shadow-indigo-600/30 transition-all">
+                                <i className="fa-solid fa-plus"></i> Thêm Buổi Học Mới
+                            </button>
+                        </div>
+                    )}
+
+                    {/* VIEW 1: WEEKLY GRID VIEW */}
+                    {viewMode === 'grid' && (
+                        <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-2xl print-full">
+                            <div className="overflow-x-auto custom-scrollbar">
+                                <div className="min-w-[900px]">
+                                    
+                                    {/* Table Header: Days of Week */}
+                                    <div className="grid grid-cols-[80px_repeat(7,1fr)] bg-slate-800/90 border-b border-slate-700/80 sticky top-0 z-10">
+                                        <div className="p-3 text-center text-xs font-bold text-slate-400 border-r border-slate-700/50 uppercase tracking-wider">
+                                            Giờ
+                                        </div>
+                                        {DAYS.map(day => {
+                                            const isToday = day.id === currentDayIndex;
+                                            return (
+                                                <div 
+                                                    key={day.id} 
+                                                    className={`p-3 text-center border-r border-slate-700/50 last:border-r-0 ${isToday ? 'bg-indigo-900/30 text-indigo-300 font-extrabold' : 'text-slate-200 font-bold'}`}>
+                                                    <div className="text-sm">{day.name}</div>
+                                                    {isToday && (
+                                                        <span className="inline-block px-2 py-0.5 mt-0.5 bg-indigo-500 text-[10px] text-white font-medium rounded-full">
+                                                            Hôm nay
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+
+                                    {/* Grid Body */}
+                                    <div className="relative divide-y divide-slate-800">
+                                        {HOURS.map(hour => {
+                                            return (
+                                                <div key={hour} className="grid grid-cols-[80px_repeat(7,1fr)] min-h-[70px] relative group hover:bg-slate-800/20">
+                                                    {/* Hour label */}
+                                                    <div className="p-2 text-right pr-3 text-xs font-semibold text-slate-500 border-r border-slate-800 select-none flex items-start justify-end">
+                                                        {hour > 12 ? `${hour - 12} PM` : hour === 12 ? '12 PM' : `${hour} AM`}
+                                                    </div>
+
+                                                    {/* Days slots */}
+                                                    {DAYS.map(day => {
+                                                        const slotItems = filteredSchedule.filter(item => {
+                                                            const startHour = parseInt(item.start.split(':')[0], 10);
+                                                            return item.day === day.id && startHour === hour;
+                                                        });
+
+                                                        return (
+                                                            <div key={day.id} className="border-r border-slate-800/60 last:border-r-0 p-1 relative">
+                                                                {slotItems.map(item => {
+                                                                    const startMin = timeToMinutes(item.start);
+                                                                    const endMin = timeToMinutes(item.end);
+                                                                    const durationMin = endMin - startMin;
+                                                                    const heightPx = (durationMin / 60) * 68;
+                                                                    const topOffsetPx = ((startMin % 60) / 60) * 68;
+                                                                    const hasExams = item.exams && item.exams.length > 0;
+
+                                                                    return (
+                                                                        <div
+                                                                            key={item.id}
+                                                                            style={{
+                                                                                height: `${Math.max(heightPx, 52)}px`,
+                                                                                top: `${topOffsetPx}px`,
+                                                                                zIndex: 5
+                                                                            }}
+                                                                            onMouseEnter={(e) => handleMouseEnter(e, item)}
+                                                                            onMouseLeave={handleMouseLeave}
+                                                                            className={`absolute left-1 right-1 p-2 rounded-xl border-l-4 shadow-lg overflow-hidden transition-all hover:scale-[1.02] hover:z-30 cursor-pointer group/card ${item.color || 'bg-indigo-500/20 border-indigo-500 text-indigo-200'}`}>
+                                                                            
+                                                                            <div className="flex items-start justify-between gap-1">
+                                                                                <span className="font-extrabold text-xs tracking-wide leading-tight line-clamp-2">
+                                                                                    {item.name}
+                                                                                </span>
+                                                                                
+                                                                                {/* Actions on hover */}
+                                                                                <div className="opacity-0 group-hover/card:opacity-100 transition-opacity flex items-center gap-1 no-print">
+                                                                                    <button 
+                                                                                        onClick={(e) => { e.stopPropagation(); setEditingItem(item); setIsModalOpen(true); }}
+                                                                                        className="p-1 hover:bg-black/30 rounded text-[10px]">
+                                                                                        <i className="fa-solid fa-pen"></i>
+                                                                                    </button>
+                                                                                    <button 
+                                                                                        onClick={(e) => { e.stopPropagation(); handleDeleteItem(item.id); }}
+                                                                                        className="p-1 hover:bg-red-900/50 rounded text-[10px] text-red-300">
+                                                                                        <i className="fa-solid fa-trash"></i>
+                                                                                    </button>
+                                                                                </div>
+                                                                            </div>
+
+                                                                            <div className="mt-1 flex flex-wrap items-center justify-between gap-1 text-[11px] opacity-90 font-medium">
+                                                                                <span className="flex items-center gap-1">
+                                                                                    <i className="fa-regular fa-clock text-[10px]"></i>
+                                                                                    {item.start} - {item.end}
+                                                                                </span>
+                                                                                {hasExams && (
+                                                                                    <span className="px-1.5 py-0.2 bg-red-500 text-white font-bold text-[9px] rounded-full animate-pulse shadow">
+                                                                                        🎯 KT
+                                                                                    </span>
+                                                                                )}
+                                                                            </div>
+                                                                        </div>
+                                                                    );
+                                                                })}
+                                                            </div>
+                                                        );
+                                                    })}
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+
+                                </div>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* VIEW 2: AGENDA / LIST VIEW */}
+                    {viewMode === 'agenda' && (
+                        <div className="space-y-6">
+                            {DAYS.map(day => {
+                                const daySchedule = filteredSchedule.filter(item => item.day === day.id)
+                                    .sort((a, b) => timeToMinutes(a.start) - timeToMinutes(b.start));
+
+                                if (selectedDayFilter !== 'ALL' && Number(selectedDayFilter) !== day.id) return null;
+                                if (daySchedule.length === 0 && selectedDayFilter !== 'ALL') {
+                                    return (
+                                        <div key={day.id} className="bg-slate-800/40 border border-slate-700/40 rounded-xl p-6 text-center text-slate-400">
+                                            Không có buổi học nào vào {day.name}.
+                                        </div>
+                                    );
+                                }
+                                if (daySchedule.length === 0) return null;
+
+                                const isToday = day.id === currentDayIndex;
+
+                                return (
+                                    <div key={day.id} className="bg-slate-800/60 border border-slate-700/80 rounded-2xl p-4 sm:p-5 shadow-lg">
+                                        <div className="flex items-center justify-between mb-4 pb-3 border-b border-slate-700/60">
+                                            <div className="flex items-center gap-3">
+                                                <h3 className="text-lg font-bold text-white flex items-center gap-2">
+                                                    <i className="fa-solid fa-calendar-day text-indigo-400"></i>
+                                                    {day.name}
+                                                </h3>
+                                                {isToday && (
+                                                    <span className="px-2.5 py-0.5 bg-indigo-600 text-white text-xs font-semibold rounded-full">
+                                                        Hôm nay
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <span className="text-xs text-slate-400 font-medium">
+                                                {daySchedule.length} buổi học
+                                            </span>
+                                        </div>
+
+                                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                                            {daySchedule.map(item => {
+                                                const hasExams = item.exams && item.exams.length > 0;
+                                                return (
+                                                    <div 
+                                                        key={item.id}
+                                                        onMouseEnter={(e) => handleMouseEnter(e, item)}
+                                                        onMouseLeave={handleMouseLeave}
+                                                        className={`p-4 rounded-xl border-l-4 border bg-slate-900/90 ${item.color ? item.color.split(' ')[1] : 'border-indigo-500'} flex flex-col justify-between transition hover:border-slate-400 hover:shadow-xl relative`}>
+                                                        <div>
+                                                            <div className="flex items-start justify-between mb-2">
+                                                                <div className="flex items-center gap-1.5 flex-wrap">
+                                                                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider text-white ${item.badgeColor || 'bg-indigo-500'}`}>
+                                                                        {item.subjectTag}
+                                                                    </span>
+                                                                    {hasExams && (
+                                                                        <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-red-500 text-white flex items-center gap-1">
+                                                                            <i className="fa-solid fa-circle-exclamation"></i> Có bài KT
+                                                                        </span>
+                                                                    )}
+                                                                </div>
+                                                                <div className="flex items-center gap-2 text-slate-400 text-xs no-print">
+                                                                    <button onClick={() => { setEditingItem(item); setIsModalOpen(true); }} className="hover:text-white">
+                                                                        <i className="fa-solid fa-pen"></i>
+                                                                    </button>
+                                                                    <button onClick={() => handleDeleteItem(item.id)} className="hover:text-red-400">
+                                                                        <i className="fa-solid fa-trash"></i>
+                                                                    </button>
+                                                                </div>
+                                                            </div>
+
+                                                            <h4 className="font-bold text-white text-base mb-1.5">
+                                                                {item.name}
+                                                            </h4>
+
+                                                            {/* Mô tả ngắn */}
+                                                            {item.description && (
+                                                                <p className="text-xs text-slate-400 line-clamp-2 mb-2 italic">
+                                                                    "{item.description}"
+                                                                </p>
+                                                            )}
+                                                        </div>
+
+                                                        {/* Bài kiểm tra nếu có */}
+                                                        {hasExams && (
+                                                            <div className="mt-2 p-2 rounded-lg bg-red-950/40 border border-red-800/50 text-xs text-red-200">
+                                                                <div className="font-semibold text-red-300 flex items-center gap-1 mb-1">
+                                                                    <i className="fa-solid fa-triangle-exclamation text-red-400"></i>
+                                                                    Bài kiểm tra:
+                                                                </div>
+                                                                {item.exams.map((ex, idx) => (
+                                                                    <div key={idx} className="text-[11px] text-slate-300">
+                                                                        • <strong className="text-white">{ex.title}</strong> ({ex.date}) - {ex.room || 'Lớp học'}
+                                                                    </div>
+                                                                ))}
+                                                            </div>
+                                                        )}
+
+                                                        <div className="mt-3 pt-2 border-t border-slate-800 flex items-center justify-between text-xs text-slate-300">
+                                                            <span className="flex items-center gap-1.5 font-semibold text-indigo-300">
+                                                                <i className="fa-regular fa-clock"></i>
+                                                                {item.start} – {item.end}
+                                                            </span>
+                                                            <span className="text-slate-400">
+                                                                {getDurationHours(item.start, item.end)} tiếng
+                                                            </span>
+                                                        </div>
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    )}
+
+                    {/* VIEW 3: SUMMARY & STATS */}
+                    {viewMode === 'summary' && (
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                            
+                            {/* Card 1: Phân bổ thời lượng */}
+                            <div className="bg-slate-800/70 border border-slate-700/80 rounded-2xl p-5 shadow-xl">
+                                <h3 className="text-lg font-bold text-white mb-4 flex items-center gap-2">
+                                    <i className="fa-solid fa-chart-pie text-indigo-400"></i>
+                                    Phân Bổ Thời Gian Theo Môn
+                                </h3>
+
+                                <div className="space-y-4">
+                                    {Object.entries(subjectStats).map(([subjTag, info]) => {
+                                        const percent = totalWeeklyHours > 0 ? Math.round((info.hours / totalWeeklyHours) * 100) : 0;
+                                        return (
+                                            <div key={subjTag} className="space-y-1.5">
+                                                <div className="flex justify-between text-sm">
+                                                    <span className="font-bold text-slate-200 flex items-center gap-2">
+                                                        <span className={`w-3 h-3 rounded-full ${info.color}`}></span>
+                                                        {subjTag}
+                                                    </span>
+                                                    <span className="text-slate-400 text-xs">
+                                                        {info.hours}h ({percent}%) • {info.count} buổi {info.examCount > 0 && `• ${info.examCount} bài KT`}
+                                                    </span>
+                                                </div>
+                                                <div className="w-full bg-slate-900 rounded-full h-2.5 overflow-hidden border border-slate-700/50">
+                                                    <div 
+                                                        className={`h-full ${info.color} transition-all duration-500`} 
+                                                        style={{ width: `${percent}%` }}>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+
+                            {/* Card 2: Danh sách Bài kiểm tra toàn tuần */}
+                            <div className="bg-slate-800/70 border border-slate-700/80 rounded-2xl p-5 shadow-xl">
+                                <h3 className="text-lg font-bold text-white mb-4 flex items-center gap-2">
+                                    <i className="fa-solid fa-clipboard-check text-red-400"></i>
+                                    Danh Sách Bài Kiểm Tra Trong Tuần
+                                </h3>
+
+                                {totalExams === 0 ? (
+                                    <div className="text-center text-slate-400 py-8">
+                                        <i className="fa-solid fa-circle-check text-3xl text-emerald-400 mb-2"></i>
+                                        <p className="text-sm">Không có bài kiểm tra nào sắp tới!</p>
+                                    </div>
+                                ) : (
+                                    <div className="space-y-3">
+                                        {schedule.filter(s => s.exams && s.exams.length > 0).map(s => (
+                                            <div key={s.id} className="p-3 bg-slate-900/80 border border-slate-700/60 rounded-xl">
+                                                <div className="flex items-center justify-between mb-1">
+                                                    <span className="font-bold text-white text-sm">{s.name}</span>
+                                                    <span className="text-xs text-indigo-300 font-medium">
+                                                        {DAYS.find(d => d.id === s.day)?.name} ({s.start} - {s.end})
+                                                    </span>
+                                                </div>
+                                                <div className="space-y-1 mt-2">
+                                                    {s.exams.map((ex, idx) => (
+                                                        <div key={idx} className="flex items-center justify-between text-xs bg-red-950/30 p-2 rounded border border-red-800/40 text-red-200">
+                                                            <div>
+                                                                <strong>🎯 {ex.title}</strong>
+                                                                {ex.type && <span className="ml-2 text-slate-400">({ex.type})</span>}
+                                                            </div>
+                                                            <div className="text-right text-[11px] font-mono text-slate-300">
+                                                                📅 {ex.date} | 📍 {ex.room || 'Chưa xếp phòng'}
+                                                            </div>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+
+                        </div>
+                    )}
+
+                    {/* FLOATING HOVER TOOLTIP / POPOVER */}
+                    {activeHover && (
+                        <div 
+                            style={{
+                                position: 'fixed',
+                                left: `${activeHover.x}px`,
+                                top: `${activeHover.y}px`,
+                                transform: 'translateX(-50%)',
+                                zIndex: 100
+                            }}
+                            className="w-80 bg-slate-800/95 border border-slate-600 rounded-xl shadow-2xl p-3.5 backdrop-blur-md text-slate-200 text-xs pointer-events-none tooltip-popover">
+                            
+                            {/* Header Popover */}
+                            <div className="flex items-start justify-between border-b border-slate-700 pb-2 mb-2">
+                                <div>
+                                    <span className={`px-2 py-0.5 text-[10px] font-bold text-white rounded uppercase ${activeHover.item.badgeColor || 'bg-indigo-500'}`}>
+                                        {activeHover.item.subjectTag || 'Môn học'}
+                                    </span>
+                                    <h5 className="font-extrabold text-sm text-white mt-1 leading-tight">
+                                        {activeHover.item.name}
+                                    </h5>
+                                </div>
+                                <span className="text-[11px] font-mono text-indigo-300 font-semibold bg-slate-900 px-2 py-1 rounded border border-slate-700">
+                                    {activeHover.item.start} - {activeHover.item.end}
+                                </span>
+                            </div>
+
+                            {/* Mô tả môn học */}
+                            <div className="mb-2.5">
+                                <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-0.5">
+                                    <i className="fa-solid fa-align-left mr-1"></i> Mô tả môn học:
+                                </div>
+                                <p className="text-slate-300 leading-relaxed bg-slate-900/60 p-2 rounded border border-slate-700/50">
+                                    {activeHover.item.description || 'Chưa có mô tả chi tiết cho môn học này.'}
+                                </p>
+                            </div>
+
+                            {/* Danh sách bài kiểm tra */}
+                            {activeHover.item.exams && activeHover.item.exams.length > 0 ? (
+                                <div>
+                                    <div className="text-[10px] font-bold text-red-400 uppercase tracking-wider mb-1 flex items-center gap-1">
+                                        <i className="fa-solid fa-triangle-exclamation"></i> Lịch kiểm tra sắp tới:
+                                    </div>
+                                    <div className="space-y-1">
+                                        {activeHover.item.exams.map((ex, i) => (
+                                            <div key={i} className="p-2 bg-red-950/50 border border-red-700/60 rounded text-red-200">
+                                                <div className="font-bold text-white flex justify-between">
+                                                    <span>• {ex.title}</span>
+                                                    <span className="text-[10px] text-red-300 font-normal">{ex.type}</span>
+                                                </div>
+                                                <div className="text-[11px] text-slate-300 mt-0.5 flex justify-between">
+                                                    <span>📅 Ngày: {ex.date}</span>
+                                                    <span>📍 Phòng: {ex.room || 'N/A'}</span>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            ) : (
+                                <div className="text-[11px] text-slate-400 italic">
+                                    <i className="fa-regular fa-circle-check text-emerald-400 mr-1"></i> Không có bài kiểm tra sắp tới.
+                                </div>
+                            )}
+
+                        </div>
+                    )}
+
+                    {/* MODAL THÊM / SỬA LỊCH */}
+                    {isModalOpen && (
+                        <ModalForm 
+                            item={editingItem}
+                            onSave={handleSaveItem}
+                            onClose={() => setIsModalOpen(false)}
+                        />
+                    )}
+
+                </div>
+            );
+        }
+
+        // Component Modal Form
+        function ModalForm({ item, onSave, onClose }) {
+            const [name, setName] = useState(item ? item.name : '');
+            const [day, setDay] = useState(item ? item.day : 1);
+            const [start, setStart] = useState(item ? item.start : '08:00');
+            const [end, setEnd] = useState(item ? item.end : '10:00');
+            const [subjectTag, setSubjectTag] = useState(item ? item.subjectTag : 'DFT');
+            const [description, setDescription] = useState(item ? (item.description || '') : '');
+            
+            // Danh sách bài kiểm tra trong modal
+            const [exams, setExams] = useState(item && item.exams ? item.exams : []);
+            
+            // Form thêm bài KT mới
+            const [examTitle, setExamTitle] = useState('');
+            const [examDate, setExamDate] = useState('');
+            const [examRoom, setExamRoom] = useState('');
+            const [examType, setExamType] = useState('Trắc nghiệm');
+
+            const handleAddExam = () => {
+                if (!examTitle) return alert('Vui lòng nhập tên bài kiểm tra');
+                setExams([...exams, { title: examTitle, date: examDate || 'Chưa xếp', room: examRoom || 'N/A', type: examType }]);
+                setExamTitle('');
+                setExamDate('');
+                setExamRoom('');
+            };
+
+            const handleRemoveExam = (idx) => {
+                setExams(exams.filter((_, i) => i !== idx));
+            };
+
+            const handleSubmit = (e) => {
+                e.preventDefault();
+                const colors = SUBJECT_COLORS[subjectTag] || {
+                    bg: 'bg-indigo-500/20', border: 'border-indigo-500', text: 'text-indigo-300', badge: 'bg-indigo-500'
+                };
+
+                onSave({
+                    name,
+                    day: Number(day),
+                    start,
+                    end,
+                    subjectTag,
+                    description,
+                    exams,
+                    color: `${colors.bg} ${colors.border} ${colors.text}`,
+                    badgeColor: colors.badge
+                });
+            };
+
+            return (
+                <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+                    <div className="bg-slate-800 border border-slate-700 rounded-2xl max-w-lg w-full p-6 shadow-2xl relative max-h-[90vh] overflow-y-auto custom-scrollbar">
+                        <button 
+                            onClick={onClose}
+                            className="absolute right-4 top-4 text-slate-400 hover:text-white p-1">
+                            <i className="fa-solid fa-xmark text-lg"></i>
+                        </button>
+
+                        <h3 className="text-xl font-bold text-white mb-4 flex items-center gap-2">
+                            <i className="fa-solid fa-pen-to-square text-indigo-400"></i>
+                            {item ? 'Chỉnh Sửa Buổi Học' : 'Thêm Buổi Học Mới'}
+                        </h3>
+
+                        <form onSubmit={handleSubmit} className="space-y-4">
+                            <div>
+                                <label className="block text-xs font-semibold text-slate-300 mb-1">Tên Môn / Nội dung</label>
+                                <input 
+                                    type="text" 
+                                    required
+                                    value={name}
+                                    onChange={(e) => setName(e.target.value)}
+                                    placeholder="VD: DFT, Phân tích dữ liệu..."
+                                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500"
+                                />
+                            </div>
+
+                            <div>
+                                <label className="block text-xs font-semibold text-slate-300 mb-1">Thứ trong tuần</label>
+                                <select 
+                                    value={day} 
+                                    onChange={(e) => setDay(e.target.value)}
+                                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500">
+                                    {DAYS.map(d => (
+                                        <option key={d.id} value={d.id}>{d.name}</option>
+                                    ))}
+                                </select>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-3">
+                                <div>
+                                    <label className="block text-xs font-semibold text-slate-300 mb-1">Giờ bắt đầu</label>
+                                    <input 
+                                        type="time" 
+                                        required
+                                        value={start}
+                                        onChange={(e) => setStart(e.target.value)}
+                                        className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500"
+                                    />
+                                </div>
+                                <div>
+                                    <label className="block text-xs font-semibold text-slate-300 mb-1">Giờ kết thúc</label>
+                                    <input 
+                                        type="time" 
+                                        required
+                                        value={end}
+                                        onChange={(e) => setEnd(e.target.value)}
+                                        className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-indigo-500"
+                                    />
+                                </div>
+                            </div>
+
+                            {/* Ô nhập Mô tả môn học */}
+                            <div>
+                                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                                    Mô tả môn học (Hiển thị khi hover chuột)
+                                </label>
+                                <textarea 
+                                    rows="3"
+                                    value={description}
+                                    onChange={(e) => setDescription(e.target.value)}
+                                    placeholder="Nhập ghi chú, mục tiêu bài học hoặc giáo trình..."
+                                    className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                                />
+                            </div>
+
+                            {/* Quản lý Bài Kiểm Tra */}
+                            <div className="border-t border-slate-700 pt-3">
+                                <label className="block text-xs font-bold text-red-400 uppercase tracking-wider mb-2 flex items-center justify-between">
+                                    <span>🎯 Bài kiểm tra / Thi</span>
+                                    <span className="text-[11px] text-slate-400 font-normal">{exams.length} bài KT</span>
+                                </label>
+
+                                {/* Danh sách bài KT đã thêm */}
+                                {exams.length > 0 && (
+                                    <div className="space-y-2 mb-3">
+                                        {exams.map((ex, idx) => (
+                                            <div key={idx} className="flex items-center justify-between bg-slate-900 p-2.5 rounded-lg border border-slate-700 text-xs">
+                                                <div>
+                                                    <div className="font-bold text-white">{ex.title} <span className="text-slate-400 font-normal">({ex.type})</span></div>
+                                                    <div className="text-[11px] text-slate-400">📅 {ex.date} | 📍 {ex.room}</div>
+                                                </div>
+                                                <button 
+                                                    type="button" 
+                                                    onClick={() => handleRemoveExam(idx)}
+                                                    className="text-red-400 hover:text-red-300 p-1">
+                                                    <i className="fa-solid fa-trash"></i>
+                                                </button>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+
+                                {/* Form thêm bài KT mới */}
+                                <div className="bg-slate-900/60 border border-slate-700/80 rounded-xl p-3 space-y-2">
+                                    <input 
+                                        type="text"
+                                        placeholder="Tên bài kiểm tra (ví dụ: Giữa kỳ)"
+                                        value={examTitle}
+                                        onChange={(e) => setExamTitle(e.target.value)}
+                                        className="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-white"
+                                    />
+                                    <div className="grid grid-cols-3 gap-2">
+                                        <input 
+                                            type="date"
+                                            value={examDate}
+                                            onChange={(e) => setExamDate(e.target.value)}
+                                            className="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-white"
+                                        />
+                                        <input 
+                                            type="text"
+                                            placeholder="Phòng học"
+                                            value={examRoom}
+                                            onChange={(e) => setExamRoom(e.target.value)}
+                                            className="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-white"
+                                        />
+                                        <select
+                                            value={examType}
+                                            onChange={(e) => setExamType(e.target.value)}
+                                            className="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-white">
+                                            <option value="Trắc nghiệm">Trắc nghiệm</option>
+                                            <option value="Tự luận">Tự luận</option>
+                                            <option value="Thực hành">Thực hành</option>
+                                            <option value="Đồ án">Đồ án</option>
+                                        </select>
+                                    </div>
+                                    <button 
+                                        type="button"
+                                        onClick={handleAddExam}
+                                        className="w-full py-1.5 bg-slate-700 hover:bg-slate-600 text-xs text-indigo-300 font-semibold rounded flex items-center justify-center gap-1">
+                                        <i className="fa-solid fa-plus"></i> Thêm Bài Kiểm Tra Này
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div className="pt-3 flex justify-end gap-2 border-t border-slate-700">
+                                <button 
+                                    type="button" 
+                                    onClick={onClose}
+                                    className="px-4 py-2 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded-lg text-sm font-medium">
+                                    Hủy
+                                </button>
+                                <button 
+                                    type="submit"
+                                    className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg text-sm font-semibold shadow-lg shadow-indigo-600/30">
+                                    {item ? 'Cập nhật' : 'Thêm mới'}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
