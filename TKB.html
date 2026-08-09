@@ -192,6 +192,16 @@
 
             const fileInputRef = useRef(null);
 
+            // Real-time time indicator state
+            const [currentTime, setCurrentTime] = useState(new Date());
+
+            useEffect(() => {
+                const timer = setInterval(() => {
+                    setCurrentTime(new Date());
+                }, 15000);
+                return () => clearInterval(timer);
+            }, []);
+
             const currentDayIndex = new Date().getDay();
 
             // Load data from JSON file on mount with fallback
