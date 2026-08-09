@@ -1,62 +1,66 @@
-# Hướng Dẫn Quản Lý Phiên Bản Dự Án Với Git
+# Hướng Dẫn Quản Lý Phiên Bản Dự Án Với Git (Branching Strategy)
 
-Tài liệu này hướng dẫn cách sử dụng Git để phát triển tính năng mới an toàn, lưu các mốc làm việc ổn định và dễ dàng quay lại bản cũ nếu xảy ra lỗi.
+Tài liệu này hướng dẫn quy chuẩn phân loại nhánh và cách sử dụng Git để phát triển dự án an toàn.
 
 ---
 
-## 1. Quy Trình Phát Triển Tính Năng Mới An Toàn
+## 1. Quy Định Đặt Tên Nhánh (Branch Convention)
 
-Khi bạn bắt đầu làm một tính năng mới (ví dụ: đổi giao diện, thêm bộ lọc, xuất Excel...):
+- **`main`**: Nhánh chính của dự án. Luôn chứa mã nguồn hoạt động ổn định nhất (Production-ready). Không lập trình trực tiếp trên `main`.
+- **`feature/<tên-tính-năng>`**: Nhánh phát triển tính năng mới.
+  - Ví dụ: `git checkout -b feature/xuat-excel`, `git checkout -b feature/dark-mode`
+- **`fix/<tên-lỗi>`**: Nhánh sửa lỗi / chỉnh sửa nhỏ.
+  - Ví dụ: `git checkout -b fix/loi-hien-thi-tkb`, `git checkout -b fix/nut-xoa`
 
-### Bước 1: Tạo nhánh riêng cho tính năng mới
-```powershell
-git checkout -b feature/ten-tinh-nang-moi
-```
-> **Tác dụng:** Mọi thay đổi của bạn sẽ nằm trên nhánh mới này, hoàn toàn cách ly với bản gốc đang chạy tốt.
+---
+
+## 2. Quy Trình Làm Việc Chuẩn
+
+### Bước 1: Từ nhánh `main`, tạo nhánh riêng cho công việc mới
+- Nếu là tính năng mới:
+  ```powershell
+  git checkout main
+  git checkout -b feature/tên-tính-năng
+  ```
+- Nếu là sửa lỗi:
+  ```powershell
+  git checkout main
+  git checkout -b fix/tên-lỗi
+  ```
 
 ### Bước 2: Thao tác lập trình và kiểm thử
-Bạn tiến hành sửa file, lưu dữ liệu và kiểm tra trên trình duyệt như bình thường.
+Bạn tiến hành sửa file, chạy thử và kiểm tra kết quả như bình thường.
 
 ### Bước 3: Lưu lại mốc công việc (Commit)
-Khi hoàn thành một phần việc nhỏ hoặc xong tính năng:
 ```powershell
 git add .
-git commit -m "Mô tả ngắn gọn công việc vừa làm"
+git commit -m "Ghi chú công việc vừa làm"
 ```
+
+### Bước 4: Hợp nhất vào `main` khi tính năng/sửa lỗi đã hoàn thành
+```powershell
+git checkout main
+git merge feature/tên-tính-năng
+```
+*(Nếu là nhánh `fix/` thì gõ `git merge fix/tên-lỗi`)*
 
 ---
 
-## 2. Các Trường Hợp Khôi Phục (Khi Phát Triển Bị Lỗi)
+## 3. Các Trường Hợp Khôi Phục Khi Gặp Lỗi
 
-### Trường hợp A: Phát triển bị lỗi và muốn HỦY TOÀN BỘ thay đổi chưa lưu
-Nếu bạn vừa sửa linh tinh làm hỏng giao diện/logic và muốn quay về mốc commit gần nhất ngay lập tức:
+### Trường hợp A: Hủy bỏ các thay đổi chưa lưu
 ```powershell
 git reset --hard
 ```
 
-### Trường hợp B: Muốn HỦY NHÁNH LỖI và quay về bản gốc ban đầu (`v1.0-stable`)
-Nếu tính năng mới làm thất bại hoàn toàn và bạn muốn bỏ nhánh đó đi:
-1. Quay về mốc ban đầu:
-   ```powershell
-   git reset --hard 73876ae
-   ```
-
----
-
-## 3. Khi Tính Năng Mới Đã Chạy Tốt (Lưu Thành Bản Chính)
-
-Khi tính năng mới đã hoàn tất và chạy ổn định:
-
-1. Lưu mốc cuối cùng:
-   ```powershell
-   git add .
-   git commit -m "Hoàn thiện tính năng XYZ thành công"
-   ```
-
-2. Tạo thẻ đánh dấu phiên bản mới (Ví dụ `v1.1`):
-   ```powershell
-   git tag -a v1.1 -m "Phiên bản v1.1 có thêm tính năng XYZ"
-   ```
+### Trường hợp B: Hủy bỏ hoàn toàn nhánh lỗi và quay về `main`
+```powershell
+git checkout main
+```
+Sau đó có thể xóa nhánh lỗi vừa thử nghiệm:
+```powershell
+git branch -D feature/tên-nhánh-lỗi
+```
 
 ---
 
@@ -64,14 +68,15 @@ Khi tính năng mới đã hoàn tất và chạy ổn định:
 
 | Thao tác | Câu lệnh |
 | :--- | :--- |
-| **Xem trạng thái các file** | `git status` |
-| **Xem lịch sử các commit** | `git log --oneline` |
-| **Lưu mốc làm việc hiện tại** | `git add .`<br>`git commit -m "Nội dung ghi chú"` |
-| **Xóa bỏ mọi sửa đổi chưa commit (Reset)** | `git reset --hard` |
-| **Xem danh sách nhánh** | `git branch` |
-| **Tạo nhánh mới và chuyển sang** | `git checkout -b feature/tên-nhánh` |
-| **Chuyển sang nhánh khác** | `git checkout tên-nhánh` |
+| **Xem nhánh hiện tại** | `git branch` |
+| **Xem trạng thái thay đổi** | `git status` |
+| **Xem lịch sử commit** | `git log --oneline` |
+| **Tạo nhánh tính năng mới** | `git checkout -b feature/tên-tính-năng` |
+| **Tạo nhánh sửa lỗi** | `git checkout -b fix/tên-lỗi` |
+| **Quay về nhánh main** | `git checkout main` |
+| **Hợp nhất nhánh vào main** | `git checkout main`<br>`git merge feature/tên-tính-năng` |
+| **Hủy toàn bộ sửa đổi chưa lưu** | `git reset --hard` |
 
 ---
 
-> 💡 **Mẹo:** Trước khi bắt đầu làm bất cứ thay đổi lớn nào, hãy chạy `git status` để đảm bảo cây thư mục đang sạch sẽ (`working tree clean`).
+> 💡 **Mẹo:** Luôn giữ nhánh `main` sạch sẽ và hoạt động tốt để có thể quay về bất cứ lúc nào.
