@@ -9,3 +9,7 @@ Thumbs.db
 
 # Superpowers temporary workspace
 .superpowers/
+
+# Ghi chú cá nhân (Bị bỏ qua khi push GitHub)
+note cá nhân/
+note_ca_nhan/
