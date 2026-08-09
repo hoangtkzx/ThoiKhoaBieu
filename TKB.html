@@ -146,6 +146,7 @@
             const layout = {};
             clusters.forEach(cluster => {
                 const columns = [];
+                const colMap = new Map();
                 cluster.forEach(event => {
                     const start = timeToMinutes(event.start);
                     let placed = false;
@@ -153,21 +154,21 @@
                         const lastInCol = columns[c][columns[c].length - 1];
                         if (timeToMinutes(lastInCol.end) <= start) {
                             columns[c].push(event);
-                            event._col = c;
+                            colMap.set(event.id, c);
                             placed = true;
                             break;
                         }
                     }
                     if (!placed) {
                         columns.push([event]);
-                        event._col = columns.length - 1;
+                        colMap.set(event.id, columns.length - 1);
                     }
                 });
 
                 const totalCols = columns.length;
                 cluster.forEach(event => {
                     layout[event.id] = {
-                        colIndex: event._col,
+                        colIndex: colMap.get(event.id) || 0,
                         totalCols: totalCols
                     };
                 });
